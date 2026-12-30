@@ -927,7 +927,7 @@ function createSidewalkPedestrianPaths(trafficPaths){
       });
       let length=0;
       for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
-      paths.push({id:road.id+'_sidewalk_'+(side>0?'left':'right'),kind:'sidewalk',roadId:road.id,side,points,length});
+      paths.push({id:road.id+'_sidewalk_'+(side>0?'left':'right'),kind:'sidewalk',roadId:road.id,roadKind:road.kind,side,points,length});
     }
   }
   return paths;

@@ -119,7 +119,7 @@ function pedestrianClosestPaths(a,b){
     const progressA=lengthA>0?cumulativeA[i]/lengthA:0;
     const tangentA=pedestrianTangentAt(a.points,i);
     const dot=Math.abs(tangentA.x*projected.tangent.x+tangentA.z*projected.tangent.z);
-    if(!best||projected.distance<best.distance)best={progressA,progressB:projected.progress,pointA:a.points[i],pointB:projected.point,distance:projected.distance,dot};
+    if(!best||projected.distance<best.distance)best={progressA,progressB:projected.progress,pointA:a.points[i],pointB:projected.point,distance:projected.distance,dot,tangentA,tangentB:projected.tangent};
   }
   const cumulativeB=[0];
   for(let i=1;i<b.points.length;i++)cumulativeB.push(cumulativeB[i-1]+Math.hypot(b.points[i].x-b.points[i-1].x,b.points[i].z-b.points[i-1].z));
@@ -128,7 +128,7 @@ function pedestrianClosestPaths(a,b){
     const progressB=lengthB>0?cumulativeB[i]/lengthB:0;
     const tangentB=pedestrianTangentAt(b.points,i);
     const dot=Math.abs(tangentB.x*projected.tangent.x+tangentB.z*projected.tangent.z);
-    if(!best||projected.distance<best.distance)best={progressA:projected.progress,progressB,pointA:projected.point,pointB:b.points[i],distance:projected.distance,dot};
+    if(!best||projected.distance<best.distance)best={progressA:projected.progress,progressB,pointA:projected.point,pointB:b.points[i],distance:projected.distance,dot,tangentA:projected.tangent,tangentB};
   }
   return best;
 }
@@ -162,6 +162,8 @@ export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={
   const nodes=[],marks=paths.map(()=>[]),connectors=[];
   const addNode=(pathIndex,progress)=>{
     const point=pedestrianPointAt(paths[pathIndex].points,progress);
+    const shared=nodes.find(node=>Math.hypot(node.x-point.x,node.z-point.z)<.025);
+    if(shared){marks[pathIndex].push({progress,nodeId:shared.id});return shared.id;}
     const id='walk-node-'+nodes.length;
     nodes.push({id,x:point.x,y:point.y,z:point.z});
     marks[pathIndex].push({progress,nodeId:id});
@@ -182,6 +184,17 @@ export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={
     if(first.roadId&&second.roadId&&first.roadId===second.roadId)continue;
     const nearest=pedestrianClosestPaths(first,second);
     if(nearest.distance>connectionDistance||nearest.dot>.72)continue;
+    if(first.roadKind==='local'&&second.roadKind==='local')continue;
+    const localIsFirst=first.roadKind==='local'&&second.roadKind==='main';
+    const localIsSecond=second.roadKind==='local'&&first.roadKind==='main';
+    if(localIsFirst||localIsSecond){
+      const localTangent=localIsFirst?nearest.tangentA:nearest.tangentB;
+      const mainTangent=localIsFirst?nearest.tangentB:nearest.tangentA;
+      const mainPath=localIsFirst?second:first;
+      const mainNormal={x:-mainTangent.z,z:mainTangent.x};
+      const towardMainSide=Math.sign(localTangent.x*mainNormal.x+localTangent.z*mainNormal.z);
+      if(!towardMainSide||mainPath.side!==towardMainSide)continue;
+    }
     connect(a,nearest.progressA,b,nearest.progressB);
   }
 
