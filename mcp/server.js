@@ -10,7 +10,7 @@ const PORT=8765;
 const pending=new Map();
 let browser=null;
 const wss=new WebSocketServer({host:HOST,port:PORT,maxPayload:1024*1024,verifyClient:({origin},done)=>{
-  const allowed=!origin||origin==='null'||/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin)||origin==='capacitor://localhost';
+  let localOrigin=false;try{const parsed=new URL(origin);localOrigin=['http:','https:'].includes(parsed.protocol)&&['localhost','127.0.0.1'].includes(parsed.hostname);}catch{}\n  const allowed=!origin||origin==='null'||localOrigin||origin==='capacitor://localhost';
   done(allowed,allowed?undefined:403,'Origin not allowed');
 }});
 wss.on('connection',socket=>{
@@ -40,7 +40,7 @@ function callStudio(action,args={}){
 }
 
 const server=new McpServer({name:'omni-3d-studio',version:'1.0.0'});
-const empty=z.object({});
+const empty={};
 server.registerTool('studio_status',{description:'Read the active OMNI 3D Studio scene, object names, positions and selection state.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('status'),null,2)}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
