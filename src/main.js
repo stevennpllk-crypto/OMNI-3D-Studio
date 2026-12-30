@@ -58,8 +58,9 @@ function groundHeight(x,z){
   const hit=down.intersectObject(terrain,false)[0];
   return hit?hit.point.y:0;
 }
+let treeSerial=0;
 function makeTree(x,z){
-  const tree=new THREE.Group();tree.name='tree_'+(objects.children.length+1);
+  const tree=new THREE.Group();tree.name='tree_'+(++treeSerial);
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.19,1.25,7),new THREE.MeshStandardMaterial({color:0x795137,roughness:1}));
   trunk.position.y=.62;tree.add(trunk);
   const crown=new THREE.Mesh(new THREE.ConeGeometry(.72,1.8,8),new THREE.MeshStandardMaterial({color:0x28764d,roughness:1}));
@@ -73,12 +74,12 @@ function addTree(){
   const tree=makeTree(x,z);select(tree);count();status('أضيفت شجرة فوق سطح التضاريس.');
 }
 function addForest(){
-  const group=new THREE.Group();group.name='forest_'+(objects.children.length+1);
+  let last=null;
   for(let i=0;i<12;i++){
     const x=(Math.random()-.5)*15,z=(Math.random()-.5)*15;
-    const tree=makeTree(x,z);objects.remove(tree);group.add(tree);
+    last=makeTree(x,z);
   }
-  objects.add(group);select(group);count();status('تم إنشاء مجموعة من 12 شجرة فوق التضاريس.');
+  select(last);count();status('تم زرع 12 شجرة كعناصر مستقلة فوق التضاريس.');
 }
 function addRock(){
   const geo=new THREE.DodecahedronGeometry(.65,0);
@@ -122,7 +123,17 @@ document.querySelector('#add-terrain').onclick=()=>{
 };
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
-document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);selected.geometry?.dispose();selected.material?.dispose();selected=null;count();status('تم حذف العنصر.');};
+function disposeObjectResources(object){
+  object.traverse(node=>{
+    node.geometry?.dispose();
+    const materials=Array.isArray(node.material)?node.material:(node.material?[node.material]:[]);
+    for(const material of materials){
+      for(const value of Object.values(material))if(value?.isTexture)value.dispose();
+      material.dispose();
+    }
+  });
+}
+document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('تم حذف العنصر وموارده.');};
 function sculptAt(clientX,clientY){
   if(!sculptDirection||!selected?.isMesh||!selected.name?.startsWith('terrain_')||!selected.geometry?.attributes?.position)return false;
   const rect=renderer.domElement.getBoundingClientRect();
