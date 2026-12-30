@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createOrganicCityLayout } from './procedural-city.js';
 import { advanceTrafficWithSignals,createTrafficAgents,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase } from './traffic-sim.js';
-import { advanceCrossingPedestrianAgents,advancePedestrianAgents,createCrossingPedestrianAgents,createPedestrianAgents } from './pedestrian-sim.js';
+import { advanceCrossingPedestrianAgents,advancePedestrianAgents,advancePedestrianNetworkAgents,createCrossingPedestrianAgents,createPedestrianAgents,createPedestrianNetwork,createPedestrianNetworkAgents } from './pedestrian-sim.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -917,7 +917,6 @@ function createOrganicCityStreetLamp(index,x,y,z,yaw){
 function createSidewalkPedestrianPaths(trafficPaths){
   const paths=[];
   for(const road of trafficPaths){
-    if(road.kind!=='main')continue;
     for(const side of [-1,1]){
       const offset=road.width/2+.24;
       const points=road.points.map((point,index)=>{
@@ -928,7 +927,7 @@ function createSidewalkPedestrianPaths(trafficPaths){
       });
       let length=0;
       for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
-      paths.push({id:road.id+'_sidewalk_'+(side>0?'left':'right'),roadId:road.id,points,length});
+      paths.push({id:road.id+'_sidewalk_'+(side>0?'left':'right'),kind:'sidewalk',roadId:road.id,side,points,length});
     }
   }
   return paths;
@@ -1003,6 +1002,7 @@ function createPedestrian(index,type='sidewalk'){
   const shoeR=shoeL.clone();shoeR.position.x=.075;pedestrian.add(shoeR);
   pedestrian.scale.setScalar(.82);
   if(type==='crossing')pedestrian.userData.omniCrossingPedestrian={agentIndex:index};
+  else if(type==='network')pedestrian.userData.omniNetworkPedestrian={agentIndex:index};
   else pedestrian.userData.omniPedestrian={agentIndex:index};
   return pedestrian;
 }
@@ -1035,6 +1035,8 @@ function registerTrafficSystem(city){
   if(!Array.isArray(state.pedestrianAgents))state.pedestrianAgents=[];
   if(!Array.isArray(state.pedestrianCrossingPaths))state.pedestrianCrossingPaths=[];
   if(!Array.isArray(state.pedestrianCrossingAgents))state.pedestrianCrossingAgents=[];
+  if(!Array.isArray(state.pedestrianNetworkAgents))state.pedestrianNetworkAgents=[];
+  if(!state.pedestrianNetwork||!Array.isArray(state.pedestrianNetwork.edges))state.pedestrianNetwork=null;
   prepareTrafficPaths(state.paths);
   for(const agent of state.agents){
     if(!Number.isFinite(agent.currentSpeed))agent.currentSpeed=Number.isFinite(agent.speed)?agent.speed:0;
@@ -1048,8 +1050,15 @@ function registerTrafficSystem(city){
     if(agent.lastCrossingWindowId===undefined)agent.lastCrossingWindowId=null;
     if(!['waiting','crossing'].includes(agent.state))agent.state='waiting';
   }
+  for(const agent of state.pedestrianNetworkAgents){
+    if(!Number.isFinite(agent.walkPhase))agent.walkPhase=0;
+    if(!Number.isInteger(agent.crossings))agent.crossings=0;
+    if(agent.lastCrossingWindowId===undefined)agent.lastCrossingWindowId=null;
+    if(!Number.isInteger(agent.routeChoices))agent.routeChoices=0;
+    if(!['walking','waiting'].includes(agent.state))agent.state='walking';
+  }
   const vehicles=new Array(state.agents.length),signals=[],walkers=new Array(state.pedestrianAgents.length);
-  const crossingWalkers=new Array(state.pedestrianCrossingAgents.length),pedestrianSignals=[];
+  const crossingWalkers=new Array(state.pedestrianCrossingAgents.length),networkWalkers=new Array(state.pedestrianNetworkAgents.length),pedestrianSignals=[];
   city.traverse(node=>{
     const vehicleInfo=node.userData?.omniTrafficVehicle;
     if(vehicleInfo&&Number.isInteger(vehicleInfo.agentIndex))vehicles[vehicleInfo.agentIndex]=node;
@@ -1057,6 +1066,8 @@ function registerTrafficSystem(city){
     if(pedestrianInfo&&Number.isInteger(pedestrianInfo.agentIndex))walkers[pedestrianInfo.agentIndex]=node;
     const crossingInfo=node.userData?.omniCrossingPedestrian;
     if(crossingInfo&&Number.isInteger(crossingInfo.agentIndex))crossingWalkers[crossingInfo.agentIndex]=node;
+    const networkInfo=node.userData?.omniNetworkPedestrian;
+    if(networkInfo&&Number.isInteger(networkInfo.agentIndex))networkWalkers[networkInfo.agentIndex]=node;
     if(node.userData?.omniTrafficSignal)signals.push(node);
     if(node.userData?.omniPedestrianSignal)pedestrianSignals.push(node);
   });
@@ -1071,9 +1082,9 @@ function registerTrafficSystem(city){
     return parts;
   };
   const pedestrianParts=walkers.map(collectParts);
-  const crossingParts=crossingWalkers.map(collectParts);
+  const crossingParts=crossingWalkers.map(collectParts),networkParts=networkWalkers.map(collectParts);
   const existing=trafficSystems.findIndex(system=>system.city===city);
-  const system={city,state,vehicles,signals,walkers,pedestrianParts,crossingWalkers,crossingParts,pedestrianSignals};
+  const system={city,state,vehicles,signals,walkers,pedestrianParts,crossingWalkers,crossingParts,networkWalkers,networkParts,pedestrianSignals};
   if(existing>=0)trafficSystems[existing]=system;else trafficSystems.push(system);
   return system;
 }
@@ -1091,8 +1102,8 @@ function updateTrafficUi(){
   if(button)button.textContent=trafficEnabled?'إيقاف الحركة':'تشغيل الحركة';
   if(label){
     const vehicles=trafficSystems.reduce((sum,system)=>sum+system.vehicles.filter(Boolean).length,0);
-    const pedestrians=trafficSystems.reduce((sum,system)=>sum+system.walkers.filter(Boolean).length+system.crossingWalkers.filter(Boolean).length,0);
-    const crossings=trafficSystems.reduce((sum,system)=>sum+system.crossingWalkers.filter(Boolean).length,0);
+    const pedestrians=trafficSystems.reduce((sum,system)=>sum+system.walkers.filter(Boolean).length+system.crossingWalkers.filter(Boolean).length+system.networkWalkers.filter(Boolean).length,0);
+    const crossings=trafficSystems.reduce((sum,system)=>sum+system.crossingWalkers.filter(Boolean).length+system.state.pedestrianNetworkAgents.filter(agent=>system.state.pedestrianNetwork?.edges[agent.edgeIndex]?.kind==='crossing').length,0);
     label.textContent=trafficSystems.length?trafficSystems.length+' مدينة · '+vehicles+' سيارات · '+pedestrians+' مشاة · '+crossings+' عبور': 'تبدأ مع إنشاء المدينة العضوية';
   }
 }
@@ -1109,10 +1120,23 @@ function getTrafficStatus(){
     enabled:trafficEnabled,
     cities:trafficSystems.length,
     vehicles:trafficSystems.reduce((sum,system)=>sum+system.vehicles.filter(Boolean).length,0),
-    pedestrians:trafficSystems.reduce((sum,system)=>sum+system.walkers.filter(Boolean).length+system.crossingWalkers.filter(Boolean).length,0),
-    crossingPedestrians:trafficSystems.reduce((sum,system)=>sum+system.crossingWalkers.filter(Boolean).length,0),
+    pedestrians:trafficSystems.reduce((sum,system)=>sum+system.walkers.filter(Boolean).length+system.crossingWalkers.filter(Boolean).length+system.networkWalkers.filter(Boolean).length,0),
+    crossingPedestrians:trafficSystems.reduce((sum,system)=>sum+system.crossingWalkers.filter(Boolean).length+system.state.pedestrianNetworkAgents.filter(agent=>system.state.pedestrianNetwork?.edges[agent.edgeIndex]?.kind==='crossing').length,0),
     crosswalks:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianCrossingPaths.length,0),
+    pedestrianNetworkNodes:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.nodes.length||0),0),
+    pedestrianNetworkEdges:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.edges.length||0),0),
+    pedestrianNetworkWalkers:trafficSystems.reduce((sum,system)=>sum+system.networkWalkers.filter(Boolean).length,0),
     signals:trafficSystems.reduce((sum,system)=>sum+system.signals.length,0)
+  };
+}
+function getPedestrianNetworkStatus(){
+  return {
+    cities:trafficSystems.filter(system=>system.state.pedestrianNetwork).length,
+    nodes:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.nodes.length||0),0),
+    edges:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.edges.length||0),0),
+    walkers:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.length,0),
+    onCrosswalk:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.filter(agent=>system.state.pedestrianNetwork?.edges[agent.edgeIndex]?.kind==='crossing').length,0),
+    completedCrossings:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crossings||0),0),0)
   };
 }
 function updateTrafficSystems(deltaSeconds){
@@ -1145,6 +1169,20 @@ function updateTrafficSystems(deltaSeconds){
       if(parts?.rightArm)parts.rightArm.rotation.x=swing*.72;
     }
     advanceCrossingPedestrianAgents(system.state.pedestrianCrossingAgents,system.state.pedestrianCrossingPaths,frameDelta,phase,true);
+    if(system.state.pedestrianNetwork&&Array.isArray(system.state.pedestrianNetworkAgents)){
+      advancePedestrianNetworkAgents(system.state.pedestrianNetworkAgents,system.state.pedestrianNetwork,frameDelta,phase,true);
+      for(let i=0;i<system.state.pedestrianNetworkAgents.length;i++){
+        const agent=system.state.pedestrianNetworkAgents[i],walker=system.networkWalkers[i],edge=system.state.pedestrianNetwork.edges[agent.edgeIndex];
+        if(!walker||!edge)continue;
+        const point=sampleTrafficPath(edge.points,agent.progress,edge.length);
+        walker.position.set(point.x,point.y-.06,point.z);walker.rotation.y=point.yaw+(agent.direction<0?Math.PI:0);
+        const swing=Math.sin(agent.walkPhase)*.48*agent.direction,parts=system.networkParts[i];
+        if(parts?.leftLeg)parts.leftLeg.rotation.x=swing;
+        if(parts?.rightLeg)parts.rightLeg.rotation.x=-swing;
+        if(parts?.leftArm)parts.leftArm.rotation.x=-swing*.72;
+        if(parts?.rightArm)parts.rightArm.rotation.x=swing*.72;
+      }
+    }
     for(let i=0;i<system.state.pedestrianCrossingAgents.length;i++){
       const agent=system.state.pedestrianCrossingAgents[i],walker=system.crossingWalkers[i],path=system.state.pedestrianCrossingPaths[agent.pathIndex];
       if(!walker||!path)continue;
@@ -1253,12 +1291,13 @@ function addOrganicCity(options={}){
   const agents=createTrafficAgents(trafficPaths);
   agents.forEach((agent,index)=>city.add(createTrafficVehicle(index)));
   const pedestrianPaths=createSidewalkPedestrianPaths(trafficPaths);
-  const pedestrianAgents=createPedestrianAgents(pedestrianPaths);
-  pedestrianAgents.forEach((agent,index)=>city.add(createPedestrian(index)));
+  const pedestrianAgents=[];
   const junction=prepareTrafficPaths(trafficPaths);
   const pedestrianCrossingPaths=createPedestrianCrossingPaths(trafficPaths,junction);
-  const pedestrianCrossingAgents=createCrossingPedestrianAgents(pedestrianCrossingPaths);
-  pedestrianCrossingAgents.forEach((agent,index)=>city.add(createPedestrian(pedestrianAgents.length+index,'crossing')));
+  const pedestrianCrossingAgents=[];
+  const pedestrianNetwork=createPedestrianNetwork(pedestrianPaths,pedestrianCrossingPaths);
+  const pedestrianNetworkAgents=createPedestrianNetworkAgents(pedestrianNetwork,{count:4});
+  pedestrianNetworkAgents.forEach((agent,index)=>city.add(createPedestrian(index,'network')));
   const crosswalkMaterial=new THREE.MeshStandardMaterial({color:0xf2f3ed,roughness:.9});
   pedestrianCrossingPaths.forEach((path,index)=>{
     const road=trafficPaths.find(item=>item.id===path.roadId);
@@ -1295,7 +1334,7 @@ function addOrganicCity(options={}){
   ];
   signalOffsets.forEach((offset,index)=>city.add(createTrafficSignal(offset.axis,junction.x+offset.x,junction.z+offset.z,index)));
   city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length,
-    omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents}};
+    omniTraffic:{version:2,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}};
   objects.add(city);setObjectEmissiveEnvironment(city,lightingMode==='night');registerTrafficSystem(city);select(city);count();updateTrafficUi();
   status('مدينة عضوية جاهزة: '+layout.roads.length+' طرق، '+layout.buildingLots.length+' مبنى، وبذرة '+seed+'.');
   return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,scene:omniSceneSummary()};
@@ -1409,6 +1448,7 @@ async function handleOmniMcpCommand(command){
     case 'create_city': addProceduralCity();return {created:'procedural_city',scene:omniSceneSummary()};
     case 'create_organic_city': return addOrganicCity({seed:args.seed??42,density:args.density??2,buildingCount:args.buildingCount??12});
     case 'traffic_status': return getTrafficStatus();
+    case 'pedestrian_network_status': return getPedestrianNetworkStatus();
     case 'set_traffic_enabled': return setTrafficEnabled(args.enabled);
     case 'set_lighting_mode': return setLightingMode(args.mode);
     case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};

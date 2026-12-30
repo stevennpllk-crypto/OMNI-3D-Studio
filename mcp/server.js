@@ -72,6 +72,10 @@ server.registerTool('traffic_status',{description:'Inspect traffic simulation st
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('traffic_status'),null,2)}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
+server.registerTool('pedestrian_network_status',{description:'Inspect the connected sidewalk and protected-crosswalk route graph, active network walkers and completed crossings in each generated city.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('pedestrian_network_status'),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
 server.registerTool('set_traffic_enabled',{description:'Enable or pause all organic city traffic and pedestrian movement without deleting vehicles, pedestrians or traffic signals.',inputSchema:{enabled:z.boolean()}},async({enabled})=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_traffic_enabled',{enabled}),null,2)}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}

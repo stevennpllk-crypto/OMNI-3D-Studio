@@ -68,3 +68,242 @@ export function advanceCrossingPedestrianAgents(agents,paths,deltaSeconds,phase,
   }
   return agents;
 }
+
+function pedestrianLength(points){
+  let length=0;
+  for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+  return length;
+}
+function pedestrianPointAt(points,progress){
+  const total=pedestrianLength(points);
+  const target=Math.max(0,Math.min(1,progress))*total;
+  let travelled=0;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],segment=Math.hypot(b.x-a.x,b.z-a.z);
+    if(travelled+segment>=target||i===points.length-1){
+      const t=segment>0?Math.max(0,Math.min(1,(target-travelled)/segment)):0;
+      return {x:a.x+(b.x-a.x)*t,y:(a.y??0)+((b.y??0)-(a.y??0))*t,z:a.z+(b.z-a.z)*t};
+    }
+    travelled+=segment;
+  }
+  const last=points[points.length-1];
+  return {x:last.x,y:last.y??0,z:last.z};
+}
+function pedestrianProjectPoint(points,target){
+  const total=pedestrianLength(points);
+  let travelled=0,best=null;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+    const t=length>0?Math.max(0,Math.min(1,((target.x-a.x)*dx+(target.z-a.z)*dz)/(length*length))):0;
+    const point={x:a.x+dx*t,y:(a.y??0)+((b.y??0)-(a.y??0))*t,z:a.z+dz*t};
+    const distance=Math.hypot(point.x-target.x,point.z-target.z);
+    if(!best||distance<best.distance){
+      best={point,distance,progress:total>0?(travelled+length*t)/total:0,tangent:{x:length>0?dx/length:0,z:length>0?dz/length:0}};
+    }
+    travelled+=length;
+  }
+  return best;
+}
+function pedestrianTangentAt(points,index){
+  const a=points[Math.max(0,index-1)],b=points[Math.min(points.length-1,index+1)];
+  const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz)||1;
+  return {x:dx/length,z:dz/length};
+}
+function pedestrianClosestPaths(a,b){
+  let best=null,travelledA=0;
+  const lengthA=pedestrianLength(a.points),lengthB=pedestrianLength(b.points);
+  const cumulativeA=[0];
+  for(let i=1;i<a.points.length;i++)cumulativeA.push(cumulativeA[i-1]+Math.hypot(a.points[i].x-a.points[i-1].x,a.points[i].z-a.points[i-1].z));
+  for(let i=0;i<a.points.length;i++){
+    const projected=pedestrianProjectPoint(b.points,a.points[i]);
+    const progressA=lengthA>0?cumulativeA[i]/lengthA:0;
+    const tangentA=pedestrianTangentAt(a.points,i);
+    const dot=Math.abs(tangentA.x*projected.tangent.x+tangentA.z*projected.tangent.z);
+    if(!best||projected.distance<best.distance)best={progressA,progressB:projected.progress,pointA:a.points[i],pointB:projected.point,distance:projected.distance,dot};
+  }
+  const cumulativeB=[0];
+  for(let i=1;i<b.points.length;i++)cumulativeB.push(cumulativeB[i-1]+Math.hypot(b.points[i].x-b.points[i-1].x,b.points[i].z-b.points[i-1].z));
+  for(let i=0;i<b.points.length;i++){
+    const projected=pedestrianProjectPoint(a.points,b.points[i]);
+    const progressB=lengthB>0?cumulativeB[i]/lengthB:0;
+    const tangentB=pedestrianTangentAt(b.points,i);
+    const dot=Math.abs(tangentB.x*projected.tangent.x+tangentB.z*projected.tangent.z);
+    if(!best||projected.distance<best.distance)best={progressA:projected.progress,progressB,pointA:projected.point,pointB:b.points[i],distance:projected.distance,dot};
+  }
+  return best;
+}
+function pedestrianSlice(points,startProgress,endProgress){
+  const total=pedestrianLength(points),start=Math.max(0,Math.min(1,startProgress))*total,end=Math.max(0,Math.min(1,endProgress))*total;
+  const sliced=[pedestrianPointAt(points,startProgress)];
+  let travelled=0;
+  for(let i=1;i<points.length-1;i++){
+    travelled+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+    if(travelled>start+1e-5&&travelled<end-1e-5)sliced.push({x:points[i].x,y:points[i].y??0,z:points[i].z});
+  }
+  sliced.push(pedestrianPointAt(points,endProgress));
+  return sliced;
+}
+
+// Turns sidewalk and protected-crosswalk polylines into a small serializable route graph.
+// Parallel sidewalks are deliberately not connected: only near-perpendicular street junctions join.
+export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={}){
+  if(!Array.isArray(sidewalkPaths)||!Array.isArray(crossingPaths))throw new TypeError('Pedestrian network paths must be arrays');
+  if(sidewalkPaths.length===0)throw new TypeError('At least one sidewalk path is required');
+  const connectionDistance=options.connectionDistance??2.8;
+  const crossingSnapDistance=options.crossingSnapDistance??.9;
+  if(!Number.isFinite(connectionDistance)||connectionDistance<.5||connectionDistance>5)throw new RangeError('Pedestrian connection distance must be between 0.5 and 5');
+  if(!Number.isFinite(crossingSnapDistance)||crossingSnapDistance<.1||crossingSnapDistance>2)throw new RangeError('Crosswalk snap distance must be between 0.1 and 2');
+  const paths=[
+    ...sidewalkPaths.map(path=>({...path,kind:'sidewalk'})),
+    ...crossingPaths.map(path=>({...path,kind:'crossing'}))
+  ];
+  for(const path of paths)if(!path||!Array.isArray(path.points)||path.points.length<2||pedestrianLength(path.points)<=.01)throw new RangeError('Every pedestrian network path must contain a valid polyline');
+  for(const path of paths)path.length=pedestrianLength(path.points);
+  const nodes=[],marks=paths.map(()=>[]),connectors=[];
+  const addNode=(pathIndex,progress)=>{
+    const point=pedestrianPointAt(paths[pathIndex].points,progress);
+    const id='walk-node-'+nodes.length;
+    nodes.push({id,x:point.x,y:point.y,z:point.z});
+    marks[pathIndex].push({progress,nodeId:id});
+    return id;
+  };
+  paths.forEach((path,index)=>{addNode(index,0);addNode(index,1);});
+  const addMark=(pathIndex,progress)=>{
+    const existing=marks[pathIndex].find(mark=>Math.abs(mark.progress-progress)<.012);
+    return existing?.nodeId||addNode(pathIndex,progress);
+  };
+  const connect=(aIndex,aProgress,bIndex,bProgress)=>{
+    const fromNode=addMark(aIndex,aProgress),toNode=addMark(bIndex,bProgress);
+    if(fromNode!==toNode)connectors.push({fromNode,toNode});
+  };
+
+  for(let a=0;a<sidewalkPaths.length;a++)for(let b=a+1;b<sidewalkPaths.length;b++){
+    const first=paths[a],second=paths[b];
+    if(first.roadId&&second.roadId&&first.roadId===second.roadId)continue;
+    const nearest=pedestrianClosestPaths(first,second);
+    if(nearest.distance>connectionDistance||nearest.dot>.72)continue;
+    connect(a,nearest.progressA,b,nearest.progressB);
+  }
+
+  for(let crossingIndex=sidewalkPaths.length;crossingIndex<paths.length;crossingIndex++){
+    const crossing=paths[crossingIndex];
+    for(const endpointProgress of [0,1]){
+      const endpoint=pedestrianPointAt(crossing.points,endpointProgress);
+      let nearest=null;
+      for(let sidewalkIndex=0;sidewalkIndex<sidewalkPaths.length;sidewalkIndex++){
+        const sidewalk=paths[sidewalkIndex];
+        if(crossing.roadId&&sidewalk.roadId&&crossing.roadId!==sidewalk.roadId)continue;
+        const projected=pedestrianProjectPoint(sidewalk.points,endpoint);
+        if(!nearest||projected.distance<nearest.distance)nearest={sidewalkIndex,...projected};
+      }
+      if(nearest&&nearest.distance<=crossingSnapDistance)connect(crossingIndex,endpointProgress,nearest.sidewalkIndex,nearest.progress);
+    }
+  }
+
+  const edges=[];
+  for(let pathIndex=0;pathIndex<paths.length;pathIndex++){
+    const source=paths[pathIndex],ordered=marks[pathIndex].slice().sort((a,b)=>a.progress-b.progress);
+    for(let i=1;i<ordered.length;i++){
+      const from=ordered[i-1],to=ordered[i];
+      if(to.progress-from.progress<.002)continue;
+      const points=pedestrianSlice(source.points,from.progress,to.progress),length=pedestrianLength(points);
+      if(length<=.015)continue;
+      edges.push({id:'walk-edge-'+edges.length,kind:source.kind,roadId:source.roadId||null,signalAxis:source.signalAxis||null,
+        sourcePathId:source.id||('path-'+pathIndex),points,length,fromNode:from.nodeId,toNode:to.nodeId});
+    }
+  }
+  for(const connector of connectors){
+    const from=nodes.find(node=>node.id===connector.fromNode),to=nodes.find(node=>node.id===connector.toNode);
+    if(!from||!to)continue;
+    const length=Math.hypot(to.x-from.x,to.z-from.z);
+    if(length<=.035)continue;
+    edges.push({id:'walk-edge-'+edges.length,kind:'connector',roadId:null,signalAxis:null,
+      points:[{x:from.x,y:from.y,z:from.z},{x:to.x,y:to.y,z:to.z}],length,
+      fromNode:from.id,toNode:to.id});
+  }
+  const adjacency=Object.fromEntries(nodes.map(node=>[node.id,[]]));
+  edges.forEach((edge,index)=>{
+    adjacency[edge.fromNode]?.push(index);
+    adjacency[edge.toNode]?.push(index);
+  });
+  return {version:1,nodes,edges,adjacency,sourcePathCount:paths.length,sidewalkCount:sidewalkPaths.length,crosswalkCount:crossingPaths.length};
+}
+
+export function createPedestrianNetworkAgents(network,options={}){
+  if(!network||!Array.isArray(network.edges)||!network.edges.length)throw new TypeError('A pedestrian network with edges is required');
+  const count=options.count??4,baseSpeed=options.baseSpeed??1.12;
+  if(!Number.isInteger(count)||count<1||count>8)throw new RangeError('Pedestrian network agent count must be between 1 and 8');
+  if(typeof baseSpeed!=='number'||!Number.isFinite(baseSpeed)||baseSpeed<.4||baseSpeed>2.5)throw new RangeError('Pedestrian network speed must be between 0.4 and 2.5');
+  const starts=network.edges.map((edge,index)=>({edge,index})).filter(item=>item.edge.kind==='sidewalk'&&item.edge.length>1);
+  if(!starts.length)throw new RangeError('Pedestrian network has no usable sidewalk edges');
+  return Array.from({length:count},(_,index)=>{
+    const start=starts[index%starts.length],direction=index%2===0?1:-1;
+    return {edgeIndex:start.index,progress:.18+((index*.17)% .58),direction,speed:baseSpeed+(index%3)*.08,
+      walkPhase:(index*1.31)%(Math.PI*2),state:'walking',nodeId:null,previousEdgeIndex:null,
+      routeChoices:0,crossings:0,lastCrossingWindowId:null};
+  });
+}
+function choosePedestrianNetworkEdge(agent,network,nodeId,phase){
+  const connected=network.adjacency?.[nodeId]||[];
+  const candidates=connected.filter(index=>index!==agent.edgeIndex);
+  const allowed=candidates.filter(index=>{
+    const edge=network.edges[index];
+    return edge.kind!=='crossing'||(phase?.pedestrianCrossing===edge.signalAxis&&
+      Number.isInteger(phase.crossingWindowId)&&agent.lastCrossingWindowId!==phase.crossingWindowId);
+  });
+  if(!allowed.length)return null;
+  const nonBacktracking=allowed.filter(index=>index!==agent.previousEdgeIndex);
+  const choices=nonBacktracking.length?nonBacktracking:allowed;
+  const chosen=choices[agent.routeChoices%choices.length];
+  agent.routeChoices++;
+  return chosen;
+}
+export function advancePedestrianNetworkAgents(agents,network,deltaSeconds,phase,enabled=true){
+  if(!Array.isArray(agents)||!network||!Array.isArray(network.edges)||!network.adjacency)throw new TypeError('Pedestrian agents and a valid network are required');
+  if(typeof deltaSeconds!=='number'||!Number.isFinite(deltaSeconds)||deltaSeconds<0)throw new RangeError('Delta time must be a non-negative finite number');
+  if(!enabled||deltaSeconds===0)return agents;
+  const delta=Math.min(deltaSeconds,.1);
+  for(const agent of agents){
+    if(!Number.isInteger(agent.edgeIndex)||!network.edges[agent.edgeIndex]||![-1,1].includes(agent.direction)||
+      !Number.isFinite(agent.progress)||agent.progress<0||agent.progress>1||!Number.isFinite(agent.speed)||agent.speed<0||
+      !Number.isFinite(agent.walkPhase)||!['walking','waiting'].includes(agent.state))throw new RangeError('Invalid pedestrian network agent state');
+    let edge=network.edges[agent.edgeIndex];
+    if(agent.state==='waiting'){
+      const nextIndex=choosePedestrianNetworkEdge(agent,network,agent.nodeId,phase);
+      if(nextIndex===null){agent.walkPhase=(agent.walkPhase+delta*.7)%(Math.PI*2);continue;}
+      agent.previousEdgeIndex=agent.edgeIndex;
+      agent.edgeIndex=nextIndex;edge=network.edges[nextIndex];
+      agent.direction=edge.fromNode===agent.nodeId?1:-1;
+      agent.progress=agent.direction>0?0:1;
+      agent.state='walking';
+      if(edge.kind==='crossing')agent.lastCrossingWindowId=phase.crossingWindowId;
+    }
+    const previousProgress=agent.progress;
+    const next=previousProgress+agent.direction*agent.speed*delta/edge.length;
+    agent.walkPhase=(agent.walkPhase+agent.speed*delta*5)%(Math.PI*2);
+    if(next>0&&next<1){agent.progress=next;continue;}
+    const reachedProgress=next>=1?1:0;
+    const reachedNode=reachedProgress===1?edge.toNode:edge.fromNode;
+    agent.progress=reachedProgress;
+    if(edge.kind==='crossing')agent.crossings=(agent.crossings||0)+1;
+    const nextIndex=choosePedestrianNetworkEdge(agent,network,reachedNode,phase);
+    if(nextIndex===null){
+      const options=network.adjacency?.[reachedNode]||[];
+      if(options.length<=1){
+        agent.direction*=-1;
+        agent.nodeId=null;
+      }else{
+        agent.state='waiting';agent.nodeId=reachedNode;
+      }
+      continue;
+    }
+    agent.previousEdgeIndex=agent.edgeIndex;
+    agent.edgeIndex=nextIndex;edge=network.edges[nextIndex];
+    agent.direction=edge.fromNode===reachedNode?1:-1;
+    agent.progress=agent.direction>0?0:1;
+    agent.nodeId=null;
+    if(edge.kind==='crossing')agent.lastCrossingWindowId=phase?.crossingWindowId??null;
+  }
+  return agents;
+}
+

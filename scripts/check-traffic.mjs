@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {advanceTrafficAgents,advanceTrafficWithSignals,createTrafficAgents,polylineLength,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
-import {advanceCrossingPedestrianAgents,advancePedestrianAgents,createCrossingPedestrianAgents,createPedestrianAgents} from '../src/pedestrian-sim.js';
+import {advanceCrossingPedestrianAgents,advancePedestrianAgents,advancePedestrianNetworkAgents,createCrossingPedestrianAgents,createPedestrianAgents,createPedestrianNetwork,createPedestrianNetworkAgents} from '../src/pedestrian-sim.js';
 
 const paths=[
   {kind:'main',points:[{x:0,y:0,z:0},{x:10,y:0,z:0}]},
@@ -124,6 +124,42 @@ assert.throws(()=>createCrossingPedestrianAgents([]),/At least one pedestrian cr
 assert.throws(()=>advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,-1,{}),/Delta time/);
 assert.deepEqual({x:sampleTrafficPath(crossingPaths[0].points,1,4).x,z:sampleTrafficPath(crossingPaths[0].points,1,4).z},{x:0,z:2},'Progress 1 must sample the far endpoint rather than wrap to the start');
 
+
+const networkSidewalks=[
+  {id:'walk-a',roadId:'main',points:[{x:0,y:0,z:0},{x:0,y:0,z:1}]},
+  {id:'walk-b',roadId:'main',points:[{x:0,y:0,z:4},{x:0,y:0,z:5}]}
+];
+const networkCrossings=[
+  {id:'cross-main',roadId:'main',kind:'crossing',signalAxis:'horizontal',points:[{x:0,y:0,z:1.2},{x:0,y:0,z:3.8}]}
+];
+const pedestrianNetwork=createPedestrianNetwork(networkSidewalks,networkCrossings);
+assert.ok(pedestrianNetwork.nodes.length>=4,'Pedestrian network must create sidewalk and crossing junction nodes');
+assert.ok(pedestrianNetwork.edges.some(edge=>edge.kind==='crossing'&&edge.signalAxis==='horizontal'),'Protected crosswalks must become signal-aware graph edges');
+assert.ok(pedestrianNetwork.edges.some(edge=>edge.kind==='connector'),'Nearby perpendicular sidewalk routes must be connected');
+assert.ok(Object.values(pedestrianNetwork.adjacency).every(indices=>Array.isArray(indices)),'Every graph node must expose serializable adjacency');
+const networkAgents=createPedestrianNetworkAgents(pedestrianNetwork,{count:1,baseSpeed:1.45});
+assert.equal(networkAgents.length,1);
+const startEdgeIndex=pedestrianNetwork.edges.findIndex(edge=>edge.sourcePathId==='walk-a'&&edge.kind==='sidewalk');
+assert.ok(startEdgeIndex>=0,'Network must retain source sidewalk segments');
+networkAgents[0].edgeIndex=startEdgeIndex;
+networkAgents[0].progress=.9;
+networkAgents[0].direction=1;
+for(let frame=0;frame<80;frame++)advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,.1,trafficSignalPhase(8),true);
+assert.equal(networkAgents[0].state,'waiting','A walker must wait at the crosswalk node outside its protected signal window');
+assert.equal(pedestrianNetwork.edges[networkAgents[0].edgeIndex].kind,'connector','The walker must reach the crosswalk connector before waiting');
+const blockedProgress=networkAgents[0].progress;
+advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,.1,trafficSignalPhase(8),true);
+assert.equal(networkAgents[0].progress,blockedProgress,'A blocked walker must remain at the junction');
+for(let frame=0;frame<80;frame++)advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,.1,trafficSignalPhase(10),true);
+assert.equal(networkAgents[0].crossings,1,'A network walker must complete a protected crossing');
+assert.ok(networkAgents[0].edgeIndex>=0,'A network walker must continue onto the connected sidewalk');
+const networkPause={edgeIndex:networkAgents[0].edgeIndex,progress:networkAgents[0].progress,state:networkAgents[0].state};
+advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,1,trafficSignalPhase(10),false);
+assert.deepEqual({edgeIndex:networkAgents[0].edgeIndex,progress:networkAgents[0].progress,state:networkAgents[0].state},networkPause,'Paused network walkers must not move');
+assert.throws(()=>createPedestrianNetwork([],[]),/At least one sidewalk/);
+assert.throws(()=>createPedestrianNetworkAgents({edges:[]}),/edges is required/);
+assert.throws(()=>advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,-1,{}),/Delta time/);
+
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
 const pedestrianSim=readFileSync(new URL('../src/pedestrian-sim.js',import.meta.url),'utf8');
@@ -137,6 +173,12 @@ assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line position
 assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
 assert.ok(editor.includes('function createPedestrian('),'Pedestrian model is missing');
 assert.ok(editor.includes('createSidewalkPedestrianPaths('),'Pedestrians must follow generated sidewalk paths');
+assert.ok(editor.includes('createPedestrianNetwork('),'Generated cities must use a connected pedestrian route graph');
+assert.ok(editor.includes('advancePedestrianNetworkAgents('),'Network pedestrians must navigate sidewalk and protected-crosswalk edges');
+assert.ok(editor.includes('pedestrianNetwork,pedestrianNetworkAgents'),'Pedestrian route graphs and agent state must persist with projects');
+assert.ok(editor.includes("case 'pedestrian_network_status'"),'Pedestrian network status must be exposed to MCP');
+assert.ok(server.includes("'pedestrian_network_status'"),'Pedestrian network MCP tool is missing');
+assert.ok(pedestrianSim.includes("edge.kind!=='crossing'||(phase?.pedestrianCrossing===edge.signalAxis"),'Crosswalk graph edges must be signal-gated');
 assert.ok(editor.includes('advancePedestrianAgents('),'Pedestrian walking must be updated each frame');
 assert.ok(editor.includes('function createPedestrianCrossingPaths('),'Pedestrian crosswalk routes are missing');
 assert.ok(editor.includes('function createPedestrianCrossingSignal('),'Pedestrian crossing signals are missing');
