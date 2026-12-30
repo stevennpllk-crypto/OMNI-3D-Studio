@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -139,8 +139,41 @@ function addBuilding(){
   const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
   building.position.set(x,groundHeight(x,z),z);objects.add(building);select(building);count();status('تم إنشاء مبنى أولي قابل للتحرير والتصدير.');
 }
+function addDistrictRoad(horizontal){
+  const segments=48,halfWidth=1.35,vertices=[],indices=[];
+  for(let i=0;i<=segments;i++){
+    const along=-12+(24*i/segments);
+    for(const side of [-halfWidth,halfWidth]){
+      const x=horizontal?along:side,z=horizontal?side:along;
+      vertices.push(x,groundHeight(x,z)+.055,z);
+    }
+    if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const road=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x303744,roughness:1,side:THREE.DoubleSide}));
+  road.name=horizontal?'district_road_east_west':'district_road_north_south';
+  objects.add(road);
+}
+function addDistrict(){
+  const before=objects.children.length;
+  addDistrictRoad(true);addDistrictRoad(false);
+  const plots=[[-8,-8],[-8,8],[8,-8],[8,8],[-4,-8],[-4,8],[4,-8],[4,8]];
+  for(const [x,z] of plots){
+    addBuilding();
+    if(selected){selected.position.set(x,groundHeight(x,z),z);selected.name='district_'+selected.name;}
+  }
+  for(const [x,z] of [[-10,-4],[-10,4],[10,-4],[10,4],[-4,-10],[4,-10],[-4,10],[4,10]]){
+    makeTree(x,z);
+  }
+  count();
+  select(objects.children[objects.children.length-1]);
+  status('تم إنشاء حي أولي: شارعاْن متقاطعان، 8 مبانٍ و8 أشجار قابلة للتحرير.');
+}
 document.querySelector('#add-curved-road').onclick=addCurvedRoad;
 document.querySelector('#add-building').onclick=addBuilding;
+document.querySelector('#add-district').onclick=addDistrict;
 function addRoad(){
   const road=new THREE.Group();road.name='road_'+(objects.children.length+1);
   const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(3,18),new THREE.MeshStandardMaterial({color:0x343a46,roughness:1,side:THREE.DoubleSide}));
