@@ -23,6 +23,8 @@ jobs:
         run: npm run check:materials
       - name: Validate deterministic organic city layout
         run: npm run check:city
+      - name: Validate traffic simulation helpers
+        run: npm run check:traffic
       - name: Validate MCP server syntax
         run: npm run check:mcp
       - name: Validate production web build

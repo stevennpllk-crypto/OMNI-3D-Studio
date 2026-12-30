@@ -28,3 +28,7 @@
 .organic-city-controls input[type=range]{width:100%;accent-color:#927bff}
 .organic-city-controls button{grid-column:1/-1;min-height:42px;border-radius:10px;background:linear-gradient(100deg,#765be4,#477fd7);font-size:11px;font-weight:700}
 .organic-city-controls button i{font-style:normal;margin-left:7px}
+
+.traffic-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-8px 0 18px;padding:11px 12px;border:1px solid #ffffff10;border-radius:12px;background:#111a28}
+.traffic-controls div{display:grid;gap:3px}.traffic-controls b{font-size:11px;color:#d8d2ff}.traffic-controls small{font-size:9px;color:#8991ad}
+.traffic-controls button{min-height:36px;padding:0 13px;border-radius:9px;background:#292447;color:#e5ddff;font-size:10px;font-weight:700}

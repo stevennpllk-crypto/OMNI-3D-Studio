@@ -62,6 +62,16 @@ server.registerTool('create_organic_city',{description:'Generate a deterministic
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_organic_city',args),null,2)}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
+
+server.registerTool('traffic_status',{description:'Inspect traffic simulation state, active organic cities, moving cars and traffic signals.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('traffic_status'),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('set_traffic_enabled',{description:'Enable or pause all organic city traffic simulation without deleting vehicles or traffic signals.',inputSchema:{enabled:z.boolean()}},async({enabled})=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_traffic_enabled',{enabled}),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+
 server.registerTool('create_terrain',{description:'Create the existing editable procedural terrain in the active scene.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_terrain'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}

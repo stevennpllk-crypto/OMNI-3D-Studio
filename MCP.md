@@ -31,9 +31,13 @@ Use the absolute path to this repository on your device. Start the editor separa
 - `create_procedural_city`: the original compact fixed-grid generator.
 - `create_organic_city`: seeded organic arterial/local streets with 6–18 editable buildings; accepts `seed` (0–2147483647), `density` (1–3), and `buildingCount` (6–18).
 - `create_terrain`, `create_building`, `create_forest`.
+- `traffic_status`: inspect active organic city traffic, car and signal counts.
+- `set_traffic_enabled`: pause or resume traffic movement without deleting vehicles or signals.
 - `select_object`, `transform_selected`, `duplicate_selected`, `rename_selected`, `set_material_color`, `set_material_preset`, `set_material_properties`, `delete_selected`.
 - `duplicate_selected` makes an independent mesh/material copy and selects it. `rename_selected` enforces unique names. `set_material_color` accepts a six-digit hex color such as `#33aaff`. `set_material_preset` applies one of six lightweight procedural presets (wood, concrete, metal, glass, grass, asphalt). `set_material_properties` accepts roughness and/or metalness values from 0 to 1.
 - `save_project` downloads the native OMNI project JSON; `export_glb` downloads the current scene as GLB.
 
 ## Safety and current limits
+Organic cities include a lightweight animated traffic layer: low-poly cars follow sampled road paths and signal heads cycle through red, yellow and green. Traffic movement can be paused from the editor or through MCP; saved projects retain the traffic routes, vehicle positions and signal phase.
+ 
 The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.

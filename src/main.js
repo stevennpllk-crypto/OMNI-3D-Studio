@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createOrganicCityLayout } from './procedural-city.js';
+import { advanceTrafficAgents,createTrafficAgents,sampleTrafficPath,trafficSignalPhase } from './traffic-sim.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -15,7 +16,7 @@ root.innerHTML=`
 <div class="section-title"><b>مكتبة أصول جاهزة</b><span>CC0 · GLB</span></div><div class="tools library-tools">
 <button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button><button data-library-asset="shop"><i>⌂</i><span>متجر</span></button><button data-library-asset="restaurant"><i>♨</i><span>مطعم</span></button><button data-library-asset="bench"><i>▰</i><span>مقعد</span></button><button data-library-asset="bin"><i>▤</i><span>سلة مهملات</span></button><button data-library-asset="traffic"><i>🚦</i><span>إشارة مرور</span></button><button data-library-asset="bus"><i>🚌</i><span>حافلة</span></button></div>
 <div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div>
-<div class="organic-city-controls"><div class="organic-city-heading">توليد مدينة عضوية</div><label>البذرة <input id="organic-city-seed" type="number" min="0" max="2147483647" value="42"></label><label>كثافة الطرق <span id="organic-density-value">2</span><input id="organic-city-density" type="range" min="1" max="3" step="1" value="2"></label><label>عدد المباني <span id="organic-buildings-value">12</span><input id="organic-city-buildings" type="range" min="6" max="18" step="1" value="12"></label><button id="add-organic-city"><i>⌘</i><span>إنشاء مدينة عضوية</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="organic-city-controls"><div class="organic-city-heading">توليد مدينة عضوية</div><label>البذرة <input id="organic-city-seed" type="number" min="0" max="2147483647" value="42"></label><label>كثافة الطرق <span id="organic-density-value">2</span><input id="organic-city-density" type="range" min="1" max="3" step="1" value="2"></label><label>عدد المباني <span id="organic-buildings-value">12</span><input id="organic-city-buildings" type="range" min="6" max="18" step="1" value="12"></label><button id="add-organic-city"><i>⌘</i><span>إنشاء مدينة عضوية</span></button></div><div class="traffic-controls"><div><b>حركة المرور</b><small id="traffic-status">تبدأ مع إنشاء المدينة العضوية</small></div><button id="traffic-toggle">إيقاف الحركة</button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / COLOR</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -37,6 +38,7 @@ const objects=new THREE.Group();scene.add(objects);
 const gizmo=new TransformControls(camera,renderer.domElement);scene.add(gizmo.getHelper());
 gizmo.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
 let selected=null;const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+let trafficEnabled=true;const trafficSystems=[];const trafficClock=new THREE.Clock();
 let sculptDirection=0;const brushRadius=1.8,brushStrength=.28;
 function createAsphaltTexture(){
   const size=128,canvas=document.createElement('canvas');
@@ -632,7 +634,7 @@ function disposeObjectResources(object){
     }
   });
 }
-document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('تم حذف العنصر وموارده.');};
+document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();unregisterTrafficSystem(selected);objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('تم حذف العنصر وموارده.');};
 function sculptAt(clientX,clientY){
   if(!sculptDirection||!selected?.isMesh||!selected.name?.startsWith('terrain_')||!selected.geometry?.attributes?.position)return false;
   const rect=renderer.domElement.getBoundingClientRect();
@@ -787,6 +789,7 @@ projectInput.onchange=()=>{
         });
       }
       for(const child of [...parsed.children])objects.add(child);
+      registerSceneTrafficSystems();
       count();status('تم فتح المشروع بنجاح.');
     }catch(error){console.error('OMNI project load failed:',error);status('تعذر فتح المشروع؛ لم يتم تغيير المشهد الحالي.');}
     projectInput.value='';
@@ -798,6 +801,131 @@ projectInput.onchange=()=>{
 
 /* Local MCP bridge: AI tools can inspect and safely edit the active scene. */
 
+
+function createTrafficVehicle(agentIndex){
+  const vehicle=new THREE.Group();vehicle.name='traffic_vehicle_'+(agentIndex+1);
+  const palette=[0xc0392b,0x2878bd,0xe2b83b,0xe6e8ee,0x238b70,0x555b68];
+  const paint=new THREE.MeshStandardMaterial({color:palette[agentIndex%palette.length],metalness:.28,roughness:.42});
+  const glass=new THREE.MeshStandardMaterial({color:0x6ca8bd,metalness:.12,roughness:.24});
+  const rubber=new THREE.MeshStandardMaterial({color:0x151922,roughness:1});
+  const rim=new THREE.MeshStandardMaterial({color:0xaeb6c4,metalness:.65,roughness:.32});
+  const dark=new THREE.MeshStandardMaterial({color:0x252a34,roughness:.82});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.05,.42,2.05),paint);body.position.y=.56;vehicle.add(body);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(.82,.43,.98),glass);cabin.position.set(0,.94,.12);vehicle.add(cabin);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(.78,.09,.78),paint);roof.position.set(0,1.19,.12);vehicle.add(roof);
+  const front=new THREE.Mesh(new THREE.BoxGeometry(.86,.1,.12),dark);front.position.set(0,.52,-1.04);vehicle.add(front);
+  const rear=new THREE.Mesh(new THREE.BoxGeometry(.86,.1,.12),dark);rear.position.set(0,.52,1.04);vehicle.add(rear);
+  const headlightMat=new THREE.MeshStandardMaterial({color:0xffedbd,emissive:0x66502a,emissiveIntensity:.45});
+  const tailMat=new THREE.MeshStandardMaterial({color:0xd62e36,emissive:0x5a090d,emissiveIntensity:.35});
+  for(const side of [-1,1]){
+    const head=new THREE.Mesh(new THREE.BoxGeometry(.19,.09,.035),headlightMat);head.position.set(side*.34,.65,-1.04);vehicle.add(head);
+    const tail=new THREE.Mesh(new THREE.BoxGeometry(.19,.09,.035),tailMat);tail.position.set(side*.34,.65,1.04);vehicle.add(tail);
+    for(const z of [-.68,.68]){
+      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.16,14),rubber);
+      wheel.rotation.z=Math.PI/2;wheel.position.set(side*.54,.27,z);wheel.name='traffic-wheel';vehicle.add(wheel);
+      const hub=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,.17,12),rim);
+      hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);vehicle.add(hub);
+    }
+  }
+  vehicle.userData.omniTrafficVehicle={agentIndex};
+  return vehicle;
+}
+function createTrafficSignal(axis,x,z,index){
+  const signal=new THREE.Group();signal.name='traffic_signal_'+(index+1);
+  signal.userData.omniTrafficSignal={axis};
+  const poleMat=new THREE.MeshStandardMaterial({color:0x444c56,metalness:.62,roughness:.42});
+  const caseMat=new THREE.MeshStandardMaterial({color:0x202630,roughness:.72});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.065,.09,2.25,7),poleMat);pole.position.y=1.125;signal.add(pole);
+  const housing=new THREE.Mesh(new THREE.BoxGeometry(.36,.86,.34),caseMat);housing.position.set(0,2.22,0);signal.add(housing);
+  const colors={red:0xef3434,yellow:0xf2c94c,green:0x35c978};
+  const bulbs={};
+  for(const [color,offset] of [['red',.27],['yellow',0],['green',-.27]]){
+    const material=new THREE.MeshStandardMaterial({color:colors[color],emissive:colors[color],emissiveIntensity:.04,roughness:.3});
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(.105,10,8),material);
+    bulb.position.set(0,2.22+offset,.18);bulb.userData.omniSignalBulb={color};signal.add(bulb);bulbs[color]=bulb;
+  }
+  signal.position.set(x,groundHeight(x,z),z);
+  signal.rotation.y=axis==='horizontal'?Math.PI/2:0;
+  return signal;
+}
+function findOrganicJunction(paths){
+  const a=paths[0]?.points||[],b=paths[1]?.points||[];
+  let best=null,bestDistance=Infinity;
+  for(const p of a)for(const q of b){
+    const distance=(p.x-q.x)**2+(p.z-q.z)**2;
+    if(distance<bestDistance){bestDistance=distance;best={x:(p.x+q.x)/2,z:(p.z+q.z)/2};}
+  }
+  return best||{x:0,z:0};
+}
+function registerTrafficSystem(city){
+  const state=city?.userData?.omniTraffic;
+  if(!state||!Array.isArray(state.paths)||!Array.isArray(state.agents))return null;
+  const vehicles=new Array(state.agents.length),signals=[];
+  city.traverse(node=>{
+    const vehicleInfo=node.userData?.omniTrafficVehicle;
+    if(vehicleInfo&&Number.isInteger(vehicleInfo.agentIndex))vehicles[vehicleInfo.agentIndex]=node;
+    if(node.userData?.omniTrafficSignal)signals.push(node);
+  });
+  const existing=trafficSystems.findIndex(system=>system.city===city);
+  const system={city,state,vehicles,signals};
+  if(existing>=0)trafficSystems[existing]=system;else trafficSystems.push(system);
+  return system;
+}
+function unregisterTrafficSystem(city){
+  for(let i=trafficSystems.length-1;i>=0;i--)if(trafficSystems[i].city===city)trafficSystems.splice(i,1);
+  updateTrafficUi();
+}
+function registerSceneTrafficSystems(){
+  trafficSystems.length=0;
+  for(const child of objects.children)if(child.userData?.omniTraffic)registerTrafficSystem(child);
+  updateTrafficUi();
+}
+function updateTrafficUi(){
+  const button=document.querySelector('#traffic-toggle'),label=document.querySelector('#traffic-status');
+  if(button)button.textContent=trafficEnabled?'إيقاف الحركة':'تشغيل الحركة';
+  if(label){
+    const vehicles=trafficSystems.reduce((sum,system)=>sum+system.vehicles.filter(Boolean).length,0);
+    label.textContent=trafficSystems.length?trafficSystems.length+' مدينة · '+vehicles+' سيارات': 'تبدأ مع إنشاء المدينة العضوية';
+  }
+}
+function setTrafficEnabled(enabled){
+  if(typeof enabled!=='boolean')throw new Error('Traffic enabled must be true or false');
+  trafficEnabled=enabled;
+  for(const system of trafficSystems)system.state.enabled=enabled;
+  updateTrafficUi();
+  status(enabled?'تم تشغيل حركة المرور.':'تم إيقاف حركة المرور.');
+  return getTrafficStatus();
+}
+function getTrafficStatus(){
+  return {enabled:trafficEnabled,cities:trafficSystems.length,vehicles:trafficSystems.reduce((sum,system)=>sum+system.vehicles.filter(Boolean).length,0),signals:trafficSystems.reduce((sum,system)=>sum+system.signals.length,0)};
+}
+function updateTrafficSystems(deltaSeconds){
+  for(let index=trafficSystems.length-1;index>=0;index--){
+    const system=trafficSystems[index];
+    if(system.city.parent!==objects){trafficSystems.splice(index,1);continue;}
+    if(!trafficEnabled||system.state.enabled===false)continue;
+    advanceTrafficAgents(system.state.agents,deltaSeconds,true);
+    system.state.signalElapsed=(system.state.signalElapsed||0)+Math.min(deltaSeconds,.1);
+    for(let i=0;i<system.state.agents.length;i++){
+      const agent=system.state.agents[i],vehicle=system.vehicles[i],path=system.state.paths[agent.pathIndex];
+      if(!vehicle||!path)continue;
+      const point=sampleTrafficPath(path.points,agent.progress,path.length);
+      vehicle.position.set(point.x,point.y,point.z);vehicle.rotation.y=point.yaw;
+      for(const wheel of vehicle.children)if(wheel.name==='traffic-wheel')wheel.rotation.x+=agent.speed*Math.min(deltaSeconds,.1)/.22;
+    }
+    const phase=trafficSignalPhase(system.state.signalElapsed);
+    for(const signal of system.signals){
+      const axis=signal.userData.omniTrafficSignal.axis,active=phase[axis];
+      signal.traverse(node=>{
+        const bulb=node.userData?.omniSignalBulb;
+        if(bulb&&node.material)node.material.emissiveIntensity=bulb.color===active?.95:.035;
+      });
+    }
+  }
+  if(trafficSystems.length===0)updateTrafficUi();
+}
+document.querySelector('#traffic-toggle').onclick=()=>setTrafficEnabled(!trafficEnabled);
+
 function addOrganicCity(options={}){
   const seed=Number.isInteger(options.seed)?options.seed:42;
   const density=Number.isInteger(options.density)?options.density:2;
@@ -808,6 +936,12 @@ function addOrganicCity(options={}){
   const roadMaterial=asphaltMaterial();
   const sidewalkMaterial=new THREE.MeshStandardMaterial({color:0x898d91,roughness:.96,side:THREE.DoubleSide});
   const dashMaterial=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
+  const trafficPaths=layout.roads.map(road=>{
+    const curve=new THREE.CatmullRomCurve3(road.points.map(point=>new THREE.Vector3(point.x,0,point.z)),false,'catmullrom',.28);
+    const points=curve.getPoints(64).map(point=>({x:point.x,y:groundHeight(point.x,point.z)+.055,z:point.z}));
+    const length=points.slice(1).reduce((sum,point,index)=>sum+Math.hypot(point.x-points[index].x,point.z-points[index].z),0);
+    return {id:road.id,kind:road.kind,width:road.width,points,length};
+  });
   for(const road of layout.roads){
     const curve=new THREE.CatmullRomCurve3(road.points.map(point=>new THREE.Vector3(point.x,0,point.z)),false,'catmullrom',.28);
     const segments=48;
@@ -865,8 +999,17 @@ function addOrganicCity(options={}){
     const tree=makeTree(lot.x,lot.z);
     if(objects.children.length>before){objects.remove(tree);city.add(tree);}
   }
-  city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length};
-  objects.add(city);select(city);count();
+  const agents=createTrafficAgents(trafficPaths);
+  agents.forEach((agent,index)=>city.add(createTrafficVehicle(index)));
+  const junction=findOrganicJunction(trafficPaths);
+  const signalOffsets=[
+    {x:-2.2,z:-2.3,axis:'horizontal'},{x:2.2,z:2.3,axis:'horizontal'},
+    {x:2.3,z:-2.2,axis:'vertical'},{x:-2.3,z:2.2,axis:'vertical'}
+  ];
+  signalOffsets.forEach((offset,index)=>city.add(createTrafficSignal(offset.axis,junction.x+offset.x,junction.z+offset.z,index)));
+  city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length,
+    omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0}};
+  objects.add(city);registerTrafficSystem(city);select(city);count();updateTrafficUi();
   status('مدينة عضوية جاهزة: '+layout.roads.length+' طرق، '+layout.buildingLots.length+' مبنى، وبذرة '+seed+'.');
   return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,scene:omniSceneSummary()};
 }
@@ -905,7 +1048,7 @@ function omniDuplicateSelected(){
   });
   copy.name=omniUniqueObjectName((original.name||'Object')+'_copy');
   copy.position.x+=1.25;
-  objects.add(copy);select(copy);count();
+  objects.add(copy);if(copy.userData?.omniTraffic)registerTrafficSystem(copy);select(copy);count();updateTrafficUi();
   return {duplicated:original.name,created:copy.name};
 }
 function omniRenameSelected(name){
@@ -978,6 +1121,8 @@ async function handleOmniMcpCommand(command){
     case 'add_asset': return omniAddLibraryAsset(String(args.key||''));
     case 'create_city': addProceduralCity();return {created:'procedural_city',scene:omniSceneSummary()};
     case 'create_organic_city': return addOrganicCity({seed:args.seed??42,density:args.density??2,buildingCount:args.buildingCount??12});
+    case 'traffic_status': return getTrafficStatus();
+    case 'set_traffic_enabled': return setTrafficEnabled(args.enabled);
     case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};
     case 'create_building': addBuilding();select(objects.children[objects.children.length-1]);count();return {created:selected?.name};
     case 'create_forest': addForest();return {created:'forest',scene:omniSceneSummary()};
@@ -1006,13 +1151,13 @@ async function handleOmniMcpCommand(command){
     case 'export_glb': document.querySelector('#export').click();return {exportStarted:'omni-scene.glb'};
     case 'delete_selected': {
       if(!selected)throw new Error('No object is selected');
-      const removed=selected.name;gizmo.detach();objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('حذف الذكاء الاصطناعي العنصر: '+removed);
+      const removed=selected.name;gizmo.detach();unregisterTrafficSystem(selected);objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('حذف الذكاء الاصطناعي العنصر: '+removed);
       return {deleted:removed};
     }
     default: throw new Error('Unsupported OMNI MCP action');
   }
 }
-window.omniStudio={version:'1.0.0',getSummary:omniSceneSummary,handleMcpCommand};
+window.omniStudio={version:'1.0.0',getSummary:omniSceneSummary,handleMcpCommand,getTrafficStatus};
 let omniMcpSocket=null,omniMcpRetry=null;
 function connectOmniMcpBridge(){
   if(omniMcpSocket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(omniMcpSocket.readyState))return;
@@ -1035,5 +1180,5 @@ function connectOmniMcpBridge(){
 }
 connectOmniMcpBridge();
 
-(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
+(function loop(){requestAnimationFrame(loop);const delta=Math.min(trafficClock.getDelta(),.1);updateTrafficSystems(delta);controls.update();renderer.render(scene,camera);})();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
