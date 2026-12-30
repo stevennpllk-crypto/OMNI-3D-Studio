@@ -711,5 +711,84 @@ projectInput.onchange=()=>{
   reader.readAsText(file);
 };
 
+
+/* Local MCP bridge: AI tools can inspect and safely edit the active scene. */
+function omniSceneSummary(){
+  return {connected:true,objectCount:objects.children.length,selected:selected?.name||null,objects:objects.children.map((o,index)=>({index,name:o.name||'Object '+(index+1),type:o.type,position:{x:Number(o.position.x.toFixed(3)),y:Number(o.position.y.toFixed(3)),z:Number(o.position.z.toFixed(3))},children:o.children.length}))};
+}
+async function omniAddLibraryAsset(key){
+  const item=libraryAssetFiles[key];
+  if(!item)throw new Error('Unknown library asset key');
+  const gltf=await new Promise((resolve,reject)=>new GLTFLoader().load('/assets/cc0-city/'+item.file,resolve,undefined,reject));
+  const asset=gltf.scene;
+  asset.name=item.name+'_'+(objects.children.length+1);
+  const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
+  asset.position.set(x,0,z);asset.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(asset);
+  asset.position.y+=groundHeight(x,z)-bounds.min.y;
+  objects.add(asset);select(asset);count();status('أضاف الذكاء الاصطناعي أصلاً: '+item.name);
+  return {added:asset.name};
+}
+async function handleOmniMcpCommand(command){
+  const args=command.args||{};
+  switch(command.action){
+    case 'status': return omniSceneSummary();
+    case 'add_primitive': {
+      const type=String(args.type||'box');
+      if(!['box','sphere','cylinder'].includes(type))throw new Error('Primitive type must be box, sphere, or cylinder');
+      add(type);return {added:selected?.name,scene:omniSceneSummary()};
+    }
+    case 'add_asset': return omniAddLibraryAsset(String(args.key||''));
+    case 'create_city': addProceduralCity();return {created:'procedural_city',scene:omniSceneSummary()};
+    case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};
+    case 'create_building': addBuilding();select(objects.children[objects.children.length-1]);count();return {created:selected?.name};
+    case 'create_forest': addForest();return {created:'forest',scene:omniSceneSummary()};
+    case 'select_object': {
+      const target=args.name?objects.children.find(o=>o.name===args.name):objects.children[Number(args.index)];
+      if(!target)throw new Error('Object not found');
+      select(target);return {selected:target.name};
+    }
+    case 'transform_selected': {
+      if(!selected)throw new Error('No object is selected');
+      for(const key of ['position','rotation','scale']){
+        if(args[key]!==undefined){
+          const v=args[key];
+          if(!v||!['x','y','z'].every(k=>v[k]===undefined||Number.isFinite(Number(v[k]))))throw new Error('Invalid '+key);
+          for(const axis of ['x','y','z'])if(v[axis]!==undefined)selected[key][axis]=Number(v[axis]);
+        }
+      }
+      selected.updateMatrixWorld(true);gizmo.updateMatrixWorld(true);return {transformed:selected.name,position:selected.position.toArray(),rotation:selected.rotation.toArray(),scale:selected.scale.toArray()};
+    }
+    case 'delete_selected': {
+      if(!selected)throw new Error('No object is selected');
+      const removed=selected.name;gizmo.detach();objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('حذف الذكاء الاصطناعي العنصر: '+removed);
+      return {deleted:removed};
+    }
+    default: throw new Error('Unsupported OMNI MCP action');
+  }
+}
+window.omniStudio={version:'1.0.0',getSummary:omniSceneSummary,handleMcpCommand};
+let omniMcpSocket=null,omniMcpRetry=null;
+function connectOmniMcpBridge(){
+  if(omniMcpSocket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(omniMcpSocket.readyState))return;
+  try{
+    omniMcpSocket=new WebSocket('ws://127.0.0.1:8765');
+    omniMcpSocket.onmessage=async event=>{
+      let message;
+      try{message=JSON.parse(event.data);}catch{return;}
+      if(message.type!=='command'||!message.id)return;
+      try{
+        const result=await handleOmniMcpCommand(message);
+        omniMcpSocket?.send(JSON.stringify({type:'result',id:message.id,ok:true,result}));
+      }catch(error){
+        omniMcpSocket?.send(JSON.stringify({type:'result',id:message.id,ok:false,error:error?.message||'Command failed'}));
+      }
+    };
+    omniMcpSocket.onclose=()=>{omniMcpRetry=setTimeout(connectOmniMcpBridge,2500);};
+    omniMcpSocket.onerror=()=>{try{omniMcpSocket.close();}catch{}};
+  }catch{omniMcpRetry=setTimeout(connectOmniMcpBridge,2500);}
+}
+connectOmniMcpBridge();
+
 (function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));

@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { WebSocketServer, WebSocket } from 'ws';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+
+const HOST='127.0.0.1';
+const PORT=8765;
+const pending=new Map();
+let browser=null;
+const wss=new WebSocketServer({host:HOST,port:PORT,maxPayload:1024*1024,verifyClient:({origin},done)=>{
+  const allowed=!origin||origin==='null'||/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin)||origin==='capacitor://localhost';
+  done(allowed,allowed?undefined:403,'Origin not allowed');
+}});
+wss.on('connection',socket=>{
+  if(browser&&browser.readyState===WebSocket.OPEN)browser.close(1000,'Replaced by newer Studio tab');
+  browser=socket;
+  socket.on('message',raw=>{
+    let message;try{message=JSON.parse(raw.toString());}catch{return;}
+    if(message.type!=='result'||!pending.has(message.id))return;
+    const task=pending.get(message.id);pending.delete(message.id);clearTimeout(task.timer);
+    if(message.ok)task.resolve(message.result);
+    else task.reject(new Error(message.error||'OMNI Studio command failed'));
+  });
+  socket.on('close',()=>{if(browser===socket)browser=null;});
+});
+wss.on('error',error=>{process.stderr.write('OMNI MCP bridge error: '+error.message+'\\n');});
+
+function callStudio(action,args={}){
+  if(!browser||browser.readyState!==WebSocket.OPEN)throw new Error('OMNI Studio is not connected. Open the Studio in a local browser at http://localhost:5173 and keep the tab active.');
+  return new Promise((resolve,reject)=>{
+    const id=randomUUID();
+    const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Studio did not respond within 20 seconds'));},20000);
+    pending.set(id,{resolve,reject,timer});
+    browser.send(JSON.stringify({type:'command',id,action,args}),error=>{
+      if(error){clearTimeout(timer);pending.delete(id);reject(error);}
+    });
+  });
+}
+
+const server=new McpServer({name:'omni-3d-studio',version:'1.0.0'});
+const empty=z.object({});
+server.registerTool('studio_status',{description:'Read the active OMNI 3D Studio scene, object names, positions and selection state.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('status'),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('add_primitive',{description:'Add a box, sphere or cylinder to the active 3D scene.',inputSchema:{type:z.enum(['box','sphere','cylinder']).default('box')}},async({type})=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('add_primitive',{type}))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('add_library_asset',{description:'Insert one bundled CC0 city asset into the active scene.',inputSchema:{key:z.enum(['house','car','tree','road','light','crosswalk','shop','restaurant','bench','bin','traffic','bus'])}},async({key})=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('add_asset',{key}))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('create_procedural_city',{description:'Generate the existing procedural city with streets, buildings and trees.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_city'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('create_terrain',{description:'Create the existing editable procedural terrain in the active scene.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_terrain'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('create_building',{description:'Generate a detailed procedural building.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_building'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('create_forest',{description:'Generate the existing low-poly forest in the active scene.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_forest'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('select_object',{description:'Select a scene object by exact name or zero-based top-level index.',inputSchema:{name:z.string().optional(),index:z.number().int().nonnegative().optional()}},async(args)=>{
+  if(!args.name&&args.index===undefined)return {isError:true,content:[{type:'text',text:'Provide name or index'}]};
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('select_object',args))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+const vector=z.object({x:z.number().optional(),y:z.number().optional(),z:z.number().optional()}).strict();
+server.registerTool('transform_selected',{description:'Set position, rotation (radians), and/or scale for the selected object.',inputSchema:{position:vector.optional(),rotation:vector.optional(),scale:vector.optional()}},async(args)=>{
+  if(!args.position&&!args.rotation&&!args.scale)return {isError:true,content:[{type:'text',text:'Provide position, rotation or scale'}]};
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('transform_selected',args))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('delete_selected',{description:'Delete the currently selected object and dispose its GPU resources.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('delete_selected'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+
+process.stderr.write('OMNI 3D Studio MCP bridge listening on ws://'+HOST+':'+PORT+'\\n');
+const transport=new StdioServerTransport();
+await server.connect(transport);

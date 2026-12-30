@@ -1,0 +1,35 @@
+# OMNI 3D Studio — MCP connection
+
+OMNI exposes a local Model Context Protocol (MCP) server so a compatible AI client can inspect and edit the scene currently open in the Studio.
+
+## Requirements
+- Node.js 20 or newer.
+- Install dependencies in the project root: `npm install`.
+- Start the editor locally: `npm run dev`, then open `http://localhost:5173`.
+- Keep that browser tab open.
+- In a second terminal, start the MCP process with `npm run mcp`. MCP messages use stdio; the local browser bridge listens only on `127.0.0.1:8765`.
+
+## MCP client configuration
+For an MCP client that supports local stdio servers, configure the command as:
+```json
+{
+  "mcpServers": {
+    "omni-3d-studio": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/OMNI-3D-Studio/mcp/server.js"],
+      "cwd": "/ABSOLUTE/PATH/TO/OMNI-3D-Studio"
+    }
+  }
+}
+```
+Use the absolute path to this repository on your device. Start the editor separately with `npm run dev`.
+
+## Available AI tools
+- `studio_status`: inspect scene objects and selection.
+- `add_primitive`: add a box, sphere or cylinder.
+- `add_library_asset`: add a bundled CC0 asset (house, car, tree, road, light, crosswalk, shop, restaurant, bench, bin, traffic, bus).
+- `create_procedural_city`, `create_terrain`, `create_building`, `create_forest`.
+- `select_object`, `transform_selected`, `delete_selected`.
+
+## Safety and current limits
+The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.
