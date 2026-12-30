@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createOrganicCityLayout } from './procedural-city.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -13,7 +14,8 @@ root.innerHTML=`
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
 <div class="section-title"><b>مكتبة أصول جاهزة</b><span>CC0 · GLB</span></div><div class="tools library-tools">
 <button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button><button data-library-asset="shop"><i>⌂</i><span>متجر</span></button><button data-library-asset="restaurant"><i>♨</i><span>مطعم</span></button><button data-library-asset="bench"><i>▰</i><span>مقعد</span></button><button data-library-asset="bin"><i>▤</i><span>سلة مهملات</span></button><button data-library-asset="traffic"><i>🚦</i><span>إشارة مرور</span></button><button data-library-asset="bus"><i>🚌</i><span>حافلة</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div>
+<div class="organic-city-controls"><div class="organic-city-heading">توليد مدينة عضوية</div><label>البذرة <input id="organic-city-seed" type="number" min="0" max="2147483647" value="42"></label><label>كثافة الطرق <span id="organic-density-value">2</span><input id="organic-city-density" type="range" min="1" max="3" step="1" value="2"></label><label>عدد المباني <span id="organic-buildings-value">12</span><input id="organic-city-buildings" type="range" min="6" max="18" step="1" value="12"></label><button id="add-organic-city"><i>⌘</i><span>إنشاء مدينة عضوية</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / COLOR</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -516,6 +518,17 @@ function addProceduralCity(){
   status('تم إنشاء مدينة إجرائية ثابتة البذرة: شبكة شوارع، 9 مبانٍ و12 شجرة. يمكنك تحديد المدينة وتحريكها أو تصديرها.');
 }
 document.querySelector('#add-city').onclick=addProceduralCity;
+const organicDensity=document.querySelector('#organic-city-density'),organicBuildings=document.querySelector('#organic-city-buildings');
+organicDensity.oninput=()=>document.querySelector('#organic-density-value').textContent=organicDensity.value;
+organicBuildings.oninput=()=>document.querySelector('#organic-buildings-value').textContent=organicBuildings.value;
+document.querySelector('#add-organic-city').onclick=()=>{
+  try{
+    const seed=Number(document.querySelector('#organic-city-seed').value);
+    const density=Number(organicDensity.value),buildingCount=Number(organicBuildings.value);
+    if(!Number.isInteger(seed)||seed<0||seed>2147483647)throw new Error('البذرة يجب أن تكون رقماً صحيحاً بين 0 و2147483647.');
+    addOrganicCity({seed,density,buildingCount});
+  }catch(error){status(error.message);}
+};
 
 document.querySelector('#add-district').onclick=addDistrict;
 document.querySelector('#add-vehicle').onclick=addVehicle;
@@ -784,6 +797,80 @@ projectInput.onchange=()=>{
 
 
 /* Local MCP bridge: AI tools can inspect and safely edit the active scene. */
+
+function addOrganicCity(options={}){
+  const seed=Number.isInteger(options.seed)?options.seed:42;
+  const density=Number.isInteger(options.density)?options.density:2;
+  const buildingCount=Number.isInteger(options.buildingCount)?options.buildingCount:12;
+  const layout=createOrganicCityLayout({seed,density,buildingCount});
+  const city=new THREE.Group();
+  city.name='organic_city_'+(objects.children.length+1)+'_seed_'+seed;
+  const roadMaterial=asphaltMaterial();
+  const sidewalkMaterial=new THREE.MeshStandardMaterial({color:0x898d91,roughness:.96,side:THREE.DoubleSide});
+  const dashMaterial=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
+  for(const road of layout.roads){
+    const curve=new THREE.CatmullRomCurve3(road.points.map(point=>new THREE.Vector3(point.x,0,point.z)),false,'catmullrom',.28);
+    const segments=48;
+    const makeStrip=(offset,width,yLift,material,name)=>{
+      const vertices=[],indices=[];
+      for(let i=0;i<=segments;i++){
+        const t=i/segments,p=curve.getPoint(t),tangent=curve.getTangent(t).normalize();
+        const side=new THREE.Vector3(-tangent.z,0,tangent.x);
+        for(const edge of [-width/2,width/2]){
+          const x=p.x+side.x*(offset+edge),z=p.z+side.z*(offset+edge);
+          vertices.push(x,groundHeight(x,z)+yLift,z);
+        }
+        if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+      }
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      geometry.setIndex(indices);geometry.computeVertexNormals();addRoadUVs(geometry,segments,6);
+      const mesh=new THREE.Mesh(geometry,material);mesh.name=name;city.add(mesh);
+    };
+    makeStrip(0,road.width,.055,roadMaterial,road.id);
+    for(const side of [-1,1])makeStrip(side*(road.width/2+.24),.38,.035,sidewalkMaterial,road.id+'_sidewalk');
+    if(road.kind==='main'){
+      for(let i=4;i<segments-2;i+=8){
+        const t=i/segments,p=curve.getPoint(t),tangent=curve.getTangent(t).normalize();
+        const dash=new THREE.Mesh(new THREE.BoxGeometry(.085,.028,.68),dashMaterial);
+        dash.position.set(p.x,groundHeight(p.x,p.z)+.095,p.z);
+        dash.rotation.y=Math.atan2(tangent.x,tangent.z);dash.name='road_center_dash';city.add(dash);
+      }
+    }
+  }
+
+  const originalRandom=Math.random;
+  let randomState=seed>>>0;
+  Math.random=()=>{
+    randomState=(randomState+0x6D2B79F5)>>>0;
+    let t=randomState;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+  try{
+    layout.buildingLots.forEach((lot,index)=>{
+      const before=objects.children.length;
+      addBuilding();
+      const building=objects.children[before];
+      if(!building||objects.children.length<=before)throw new Error('Could not create organic city building '+(index+1));
+      gizmo.detach();objects.remove(building);city.add(building);
+      building.position.set(lot.x,groundHeight(lot.x,lot.z),lot.z);
+      building.rotation.y=lot.rotation;
+      building.name='organic_building_'+(index+1)+'_'+lot.street;
+    });
+  }finally{
+    Math.random=originalRandom;
+  }
+  for(const lot of layout.treeLots){
+    const before=objects.children.length;
+    const tree=makeTree(lot.x,lot.z);
+    if(objects.children.length>before){objects.remove(tree);city.add(tree);}
+  }
+  city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length};
+  objects.add(city);select(city);count();
+  status('مدينة عضوية جاهزة: '+layout.roads.length+' طرق، '+layout.buildingLots.length+' مبنى، وبذرة '+seed+'.');
+  return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,scene:omniSceneSummary()};
+}
+
 function omniSceneSummary(){
   return {connected:true,objectCount:objects.children.length,selected:selected?.name||null,objects:objects.children.map((o,index)=>({index,name:o.name||'Object '+(index+1),type:o.type,position:{x:Number(o.position.x.toFixed(3)),y:Number(o.position.y.toFixed(3)),z:Number(o.position.z.toFixed(3))},children:o.children.length}))};
 }
@@ -890,6 +977,7 @@ async function handleOmniMcpCommand(command){
     }
     case 'add_asset': return omniAddLibraryAsset(String(args.key||''));
     case 'create_city': addProceduralCity();return {created:'procedural_city',scene:omniSceneSummary()};
+    case 'create_organic_city': return addOrganicCity({seed:args.seed??42,density:args.density??2,buildingCount:args.buildingCount??12});
     case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};
     case 'create_building': addBuilding();select(objects.children[objects.children.length-1]);count();return {created:selected?.name};
     case 'create_forest': addForest();return {created:'forest',scene:omniSceneSummary()};
