@@ -19,3 +19,12 @@
 .material-tuning output{color:#a99aff;font-variant-numeric:tabular-nums}
 .material-tuning input{width:100%;accent-color:#927bff}
 .material-tuning button{min-height:38px;border-radius:10px;background:#292447;color:#e4ddff;font-size:11px;font-weight:700}
+
+.organic-city-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:-8px 0 18px;padding:12px;border:1px solid #ffffff10;border-radius:14px;background:#0d1220}
+.organic-city-heading{grid-column:1/-1;color:#d8d2ff;font-size:11px;font-weight:700}
+.organic-city-controls label{display:grid;gap:5px;color:#aeb4cf;font-size:10px}
+.organic-city-controls label span{color:#a99aff;font-variant-numeric:tabular-nums}
+.organic-city-controls input[type=number]{width:100%;min-height:34px;padding:5px 8px;border:1px solid #ffffff18;border-radius:8px;background:#171d2d;color:#eef0ff;font:inherit}
+.organic-city-controls input[type=range]{width:100%;accent-color:#927bff}
+.organic-city-controls button{grid-column:1/-1;min-height:42px;border-radius:10px;background:linear-gradient(100deg,#765be4,#477fd7);font-size:11px;font-weight:700}
+.organic-city-controls button i{font-style:normal;margin-left:7px}
