@@ -32,3 +32,9 @@
 .traffic-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-8px 0 18px;padding:11px 12px;border:1px solid #ffffff10;border-radius:12px;background:#111a28}
 .traffic-controls div{display:grid;gap:3px}.traffic-controls b{font-size:11px;color:#d8d2ff}.traffic-controls small{font-size:9px;color:#8991ad}
 .traffic-controls button{min-height:36px;padding:0 13px;border-radius:9px;background:#292447;color:#e5ddff;font-size:10px;font-weight:700}
+
+
+.topbar-actions{display:flex;align-items:center;gap:8px}
+.environment-toggle{min-height:42px;padding:0 13px;border-radius:12px;background:#1b2233;border:1px solid #ffffff18;color:#d9dcf1;font-size:11px;font-weight:700}
+.environment-toggle:active{background:#292447}
+@media(max-width:380px){.topbar-actions{gap:6px}.environment-toggle{padding:0 9px;font-size:10px}.primary{padding:0 11px}}

@@ -10,7 +10,7 @@ import './style.css';
 
 const root=document.querySelector('#app');
 root.innerHTML=`
-<header class="topbar"><div class="brand"><span class="brandmark">O</span><div><b>OMNI 3D</b><small>STUDIO · MOBILE</small></div></div><button id="export" class="primary">تصدير GLB</button></header>
+<header class="topbar"><div class="brand"><span class="brandmark">O</span><div><b>OMNI 3D</b><small>STUDIO · MOBILE</small></div></div><div class="topbar-actions"><button id="environment-toggle" class="environment-toggle">وضع الليل</button><button id="export" class="primary">تصدير GLB</button></div></header>
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
@@ -32,7 +32,7 @@ const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-pow
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.outputColorSpace=THREE.SRGBColorSpace;
 document.querySelector('#viewport').appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.08;
-scene.add(new THREE.HemisphereLight(0xcbd8ff,0x24243c,2));
+const hemisphere=new THREE.HemisphereLight(0xcbd8ff,0x24243c,2);scene.add(hemisphere);
 const key=new THREE.DirectionalLight(0xffffff,2);key.position.set(4,7,5);scene.add(key);
 const grid=new THREE.GridHelper(20,20,0x4c4e75,0x24283c);grid.position.y=-.01;scene.add(grid);
 const objects=new THREE.Group();scene.add(objects);
@@ -137,6 +137,49 @@ function addRoadUVs(geometry,segments,repeatLength=6){
 function resize(){const el=document.querySelector('#viewport'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 new ResizeObserver(resize).observe(document.querySelector('#viewport'));resize();
 const status=t=>document.querySelector('#status').textContent=t;
+let lightingMode='day';
+function setObjectEmissiveEnvironment(object,isNight){
+  object.traverse(node=>{
+    if(!node.isMesh||!node.material)return;
+    const materials=Array.isArray(node.material)?node.material:[node.material];
+    for(const material of materials){
+      if(!material.emissive)continue;
+      if(material.userData?.omniWindowMaterial){
+        material.emissive.set(isNight?0xffc77d:0x000000);
+        material.emissiveIntensity=isNight ? 0.72 : 0;
+      }
+      if(material.userData?.omniStreetLight){
+        material.emissive.set(isNight?0xffd18a:0x000000);
+        material.emissiveIntensity=isNight ? 1.8 : 0;
+      }
+      material.needsUpdate=true;
+    }
+  });
+}
+function applyEnvironmentLighting(mode){
+  if(!['day','night'].includes(mode))throw new Error('Lighting mode must be day or night');
+  const isNight=mode==='night';
+  lightingMode=mode;
+  scene.background.set(isNight?0x080e20:0x0b0e19);
+  hemisphere.color.set(isNight?0x687aa9:0xcbd8ff);
+  hemisphere.groundColor.set(isNight?0x10182a:0x24243c);
+  hemisphere.intensity=isNight ? 0.62 : 2;
+  key.color.set(isNight?0x8fa9e8:0xffffff);
+  key.intensity=isNight ? 0.3 : 2;
+  setObjectEmissiveEnvironment(objects,isNight);
+  objects.userData.omniEnvironment={lightingMode:mode};
+  const button=document.querySelector('#environment-toggle');
+  if(button)button.textContent=isNight?'وضع النهار':'وضع الليل';
+  return {lightingMode:mode};
+}
+function setLightingMode(mode){
+  const result=applyEnvironmentLighting(mode);
+  status(mode==='night'?'تم تفعيل الإضاءة الليلية وإضاءة النوافذ والمصابيح.':'تمت استعادة إضاءة النهار.');
+  return result;
+}
+
+applyEnvironmentLighting('day');
+document.querySelector('#environment-toggle').onclick=()=>setLightingMode(lightingMode==='day'?'night':'day');
 const refreshHierarchy=()=>{
   const list=document.querySelector('#hierarchy');
   list.replaceChildren();
@@ -235,6 +278,7 @@ function addBuilding(){
   const trimMat=new THREE.MeshStandardMaterial({color:0xe0d6c4,roughness:.85});
   const darkMat=new THREE.MeshStandardMaterial({color:0x343943,roughness:.9});
   const glassMat=new THREE.MeshStandardMaterial({color:0x527d91,metalness:.18,roughness:.24});
+  glassMat.userData.omniWindowMaterial=true;
   const metalMat=new THREE.MeshStandardMaterial({color:0x454d58,metalness:.65,roughness:.38});
   const woodMat=new THREE.MeshStandardMaterial({color:0x49372e,roughness:.85});
   const addPart=(geometry,material,x,y,z,parent=building)=>{
@@ -308,7 +352,7 @@ function addBuilding(){
   }
   const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
   building.position.set(x,groundHeight(x,z),z);
-  objects.add(building);select(building);count();
+  objects.add(building);setObjectEmissiveEnvironment(building,lightingMode==='night');select(building);count();
   status('تم إنشاء مبنى متعدد الطوابق بواجهات ونوافذ وشرفات وتفاصيل سطح.');
 }
 function addVehicle(){
@@ -757,6 +801,7 @@ document.querySelectorAll('[data-library-asset]').forEach(button=>{
 const projectInput=document.querySelector('#project-input');
 document.querySelector('#save-project').onclick=()=>{
   try{
+    objects.userData.omniEnvironment={lightingMode};
     const project={format:'omni3d-project',version:1,scene:objects.toJSON(),savedAt:new Date().toISOString()};
     const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -790,6 +835,8 @@ projectInput.onchange=()=>{
         });
       }
       for(const child of [...parsed.children])objects.add(child);
+      objects.userData={...objects.userData,...(parsed.userData||{})};
+      applyEnvironmentLighting(objects.userData.omniEnvironment?.lightingMode==='night'?'night':'day');
       registerSceneTrafficSystems();
       count();status('تم فتح المشروع بنجاح.');
     }catch(error){console.error('OMNI project load failed:',error);status('تعذر فتح المشروع؛ لم يتم تغيير المشهد الحالي.');}
@@ -848,6 +895,24 @@ function createTrafficSignal(axis,x,z,index){
   signal.position.set(x,groundHeight(x,z),z);
   signal.rotation.y=axis==='horizontal'?Math.PI/2:0;
   return signal;
+}
+function createOrganicCityStreetLamp(index,x,y,z,yaw){
+  const lamp=new THREE.Group();lamp.name='organic_street_lamp_'+(index+1);
+  const metal=new THREE.MeshStandardMaterial({color:0x343d4a,metalness:.58,roughness:.48});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,2.8,6),metal);
+  pole.position.y=1.4;lamp.add(pole);
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(.42,.055,.07),metal);
+  arm.position.set(.19,2.72,0);lamp.add(arm);
+  const shade=new THREE.Mesh(new THREE.BoxGeometry(.24,.07,.19),metal);
+  shade.position.set(.39,2.66,0);lamp.add(shade);
+  const bulbMaterial=new THREE.MeshStandardMaterial({color:0xffe4ae,emissive:0x000000,emissiveIntensity:0,roughness:.35});
+  bulbMaterial.userData.omniStreetLight=true;
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.115,8,6),bulbMaterial);
+  bulb.position.set(.39,2.57,0);lamp.add(bulb);
+  lamp.position.set(x,groundHeight(x,z),z);
+  lamp.rotation.y=yaw+Math.PI/2;
+  lamp.userData.omniStreetLamp={index};
+  return lamp;
 }
 function createSidewalkPedestrianPaths(trafficPaths){
   const paths=[];
@@ -1101,6 +1166,15 @@ function addOrganicCity(options={}){
   const pedestrianPaths=createSidewalkPedestrianPaths(trafficPaths);
   const pedestrianAgents=createPedestrianAgents(pedestrianPaths);
   pedestrianAgents.forEach((agent,index)=>city.add(createPedestrian(index)));
+  let streetLampIndex=0;
+  trafficPaths.filter(path=>path.kind==='main').forEach((path,pathIndex)=>{
+    for(const progress of [.22,.78]){
+      const point=sampleTrafficPath(path.points,progress,path.length),side=pathIndex===0?1:-1;
+      const offset=path.width/2+.78;
+      const x=point.x-point.tangent.z*side*offset,z=point.z+point.tangent.x*side*offset;
+      city.add(createOrganicCityStreetLamp(streetLampIndex++,x,point.y,z,point.yaw));
+    }
+  });
   const junction=prepareTrafficPaths(trafficPaths);
   const stopLineMaterial=new THREE.MeshStandardMaterial({color:0xf2f2e9,roughness:.92});
   for(const path of trafficPaths){
@@ -1119,13 +1193,13 @@ function addOrganicCity(options={}){
   signalOffsets.forEach((offset,index)=>city.add(createTrafficSignal(offset.axis,junction.x+offset.x,junction.z+offset.z,index)));
   city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length,
     omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents}};
-  objects.add(city);registerTrafficSystem(city);select(city);count();updateTrafficUi();
+  objects.add(city);setObjectEmissiveEnvironment(city,lightingMode==='night');registerTrafficSystem(city);select(city);count();updateTrafficUi();
   status('مدينة عضوية جاهزة: '+layout.roads.length+' طرق، '+layout.buildingLots.length+' مبنى، وبذرة '+seed+'.');
   return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,scene:omniSceneSummary()};
 }
 
 function omniSceneSummary(){
-  return {connected:true,objectCount:objects.children.length,selected:selected?.name||null,objects:objects.children.map((o,index)=>({index,name:o.name||'Object '+(index+1),type:o.type,position:{x:Number(o.position.x.toFixed(3)),y:Number(o.position.y.toFixed(3)),z:Number(o.position.z.toFixed(3))},children:o.children.length}))};
+  return {connected:true,lightingMode,objectCount:objects.children.length,selected:selected?.name||null,objects:objects.children.map((o,index)=>({index,name:o.name||'Object '+(index+1),type:o.type,position:{x:Number(o.position.x.toFixed(3)),y:Number(o.position.y.toFixed(3)),z:Number(o.position.z.toFixed(3))},children:o.children.length}))};
 }
 async function omniAddLibraryAsset(key){
   const item=libraryAssetFiles[key];
@@ -1233,6 +1307,7 @@ async function handleOmniMcpCommand(command){
     case 'create_organic_city': return addOrganicCity({seed:args.seed??42,density:args.density??2,buildingCount:args.buildingCount??12});
     case 'traffic_status': return getTrafficStatus();
     case 'set_traffic_enabled': return setTrafficEnabled(args.enabled);
+    case 'set_lighting_mode': return setLightingMode(args.mode);
     case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};
     case 'create_building': addBuilding();select(objects.children[objects.children.length-1]);count();return {created:selected?.name};
     case 'create_forest': addForest();return {created:'forest',scene:omniSceneSummary()};
@@ -1267,7 +1342,7 @@ async function handleOmniMcpCommand(command){
     default: throw new Error('Unsupported OMNI MCP action');
   }
 }
-window.omniStudio={version:'1.0.0',getSummary:omniSceneSummary,handleMcpCommand,getTrafficStatus};
+window.omniStudio={version:'1.0.0',getSummary:omniSceneSummary,handleMcpCommand,getTrafficStatus,setLightingMode,getLightingMode:()=>lightingMode};
 let omniMcpSocket=null,omniMcpRetry=null;
 function connectOmniMcpBridge(){
   if(omniMcpSocket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(omniMcpSocket.readyState))return;

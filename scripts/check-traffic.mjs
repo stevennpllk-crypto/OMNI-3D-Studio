@@ -98,6 +98,15 @@ assert.ok(editor.includes('function createPedestrian('),'Pedestrian model is mis
 assert.ok(editor.includes('createSidewalkPedestrianPaths('),'Pedestrians must follow generated sidewalk paths');
 assert.ok(editor.includes('advancePedestrianAgents('),'Pedestrian walking must be updated each frame');
 assert.ok(editor.includes('agent.direction<0?Math.PI:0'),'Pedestrians must face their direction of travel');
+assert.ok(editor.includes('environment-toggle'),'Day/night toggle must be available');
+assert.ok(editor.includes('function applyEnvironmentLighting('),'Day/night lighting function is missing');
+assert.ok(editor.includes('function createOrganicCityStreetLamp('),'Organic city street lamps are missing');
+assert.ok(editor.includes('omniWindowMaterial'),'Building windows must support emissive night lighting');
+assert.ok(editor.includes('omniStreetLight'),'Street lamps must support emissive night lighting');
+assert.ok(editor.includes('objects.userData.omniEnvironment={lightingMode}'),'Lighting mode must be saved with project scene data');
+assert.ok(editor.includes("parsed.userData?.omniEnvironment?.lightingMode==='night'"),'Night lighting mode must be restored when opening a project');
+assert.ok(editor.includes("case 'set_lighting_mode'"),'Lighting mode MCP route is missing');
+assert.ok(server.includes("'set_lighting_mode'"),'Lighting mode MCP tool is missing');
 assert.ok(editor.includes("' مشاة'"),'Pedestrian count must be shown in traffic status');
 assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
 assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');

@@ -63,6 +63,11 @@ server.registerTool('create_organic_city',{description:'Generate a deterministic
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
 
+server.registerTool('set_lighting_mode',{description:'Switch the Studio environment between lightweight day and night lighting, including emissive building windows and street lamps.',inputSchema:{mode:z.enum(['day','night'])}},async({mode})=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_lighting_mode',{mode}),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+
 server.registerTool('traffic_status',{description:'Inspect traffic simulation state, active organic cities, moving cars, walking pedestrians and traffic signals.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('traffic_status'),null,2)}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
