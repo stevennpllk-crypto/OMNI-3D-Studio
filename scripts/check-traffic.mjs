@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {advanceTrafficAgents,advanceTrafficWithSignals,createTrafficAgents,polylineLength,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
+import {advancePedestrianAgents,createPedestrianAgents} from '../src/pedestrian-sim.js';
 
 const paths=[
   {kind:'main',points:[{x:0,y:0,z:0},{x:10,y:0,z:0}]},
@@ -57,16 +58,46 @@ assert.ok(following[0].stoppedByTraffic,'A following vehicle must report when it
 assert.throws(()=>advanceTrafficWithSignals([],[], -1,{}),/Delta time/);
 console.log('Traffic simulation checks passed; deterministic motion, red/yellow stopping, green release, safe following, path projection and signal phases verified.');
 
+const sidewalkPaths=[
+  {id:'walk-a',length:20,points:[{x:0,y:0,z:0},{x:20,y:0,z:0}]},
+  {id:'walk-b',length:30,points:[{x:0,y:0,z:2},{x:30,y:0,z:2}]}
+];
+const pedestrians=createPedestrianAgents(sidewalkPaths),pedestriansAgain=createPedestrianAgents(sidewalkPaths);
+assert.deepEqual(pedestrians,pedestriansAgain,'Pedestrian creation must be deterministic');
+assert.equal(pedestrians.length,2,'One pedestrian is assigned to each sidewalk route');
+const pedestrianBefore=pedestrians.map(agent=>agent.progress);
+advancePedestrianAgents(pedestrians,sidewalkPaths,.1,true);
+assert.ok(pedestrians[0].progress>pedestrianBefore[0]&&pedestrians[1].progress<pedestrianBefore[1],'Pedestrians must walk in opposite directions along their sidewalk paths');
+assert.ok(pedestrians.every(agent=>agent.walkPhase>0),'Walking animation phase must advance');
+const pedestrianPaused=pedestrians.map(agent=>({progress:agent.progress,walkPhase:agent.walkPhase}));
+advancePedestrianAgents(pedestrians,sidewalkPaths,1,false);
+assert.deepEqual(pedestrians.map(agent=>({progress:agent.progress,walkPhase:agent.walkPhase})),pedestrianPaused,'Paused pedestrians must remain still');
+const pedestrianBound=pedestrians[0].progress;
+advancePedestrianAgents(pedestrians,sidewalkPaths,1,true);
+assert.ok(pedestrians[0].progress-pedestrianBound<.01,'Pedestrian frame delta must be capped');
+const endpointWalker={pathIndex:0,progress:.95,direction:1,speed:2.5,walkPhase:0};
+advancePedestrianAgents([endpointWalker],[{length:1}],.1,true);
+assert.ok(endpointWalker.progress<1&&endpointWalker.direction===-1,'Pedestrians must turn around smoothly at sidewalk endpoints');
+const exactEndpointWalker={pathIndex:0,progress:.95,direction:1,speed:.5,walkPhase:0};
+advancePedestrianAgents([exactEndpointWalker],[{length:1}],.1,true);
+assert.ok(exactEndpointWalker.progress>.9&&exactEndpointWalker.direction===-1,'An exact endpoint arrival must not wrap to the start of a sidewalk');
+assert.throws(()=>createPedestrianAgents([]),/At least one pedestrian path/);
+assert.throws(()=>advancePedestrianAgents(pedestrians,sidewalkPaths,-1),/Delta time/);
+
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
 assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be available in the editor');
 assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
 assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
 assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
-assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0}'),'Traffic state must be saved with the city');
+assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents}'),'Traffic and pedestrian state must be saved with the city');
 assert.ok(editor.includes('advanceTrafficWithSignals('),'Signal-aware traffic movement must be active');
 assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line positions must be projected onto roads');
 assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
+assert.ok(editor.includes('function createPedestrian('),'Pedestrian model is missing');
+assert.ok(editor.includes('createSidewalkPedestrianPaths('),'Pedestrians must follow generated sidewalk paths');
+assert.ok(editor.includes('advancePedestrianAgents('),'Pedestrian walking must be updated each frame');
+assert.ok(editor.includes("' مشاة'"),'Pedestrian count must be shown in traffic status');
 assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
 assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');
 console.log('Traffic editor, project persistence and MCP integration checks passed.');
