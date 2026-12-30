@@ -7,7 +7,7 @@ assert.match(source,/new StdioServerTransport/);
 assert.match(source,/host:HOST,port:PORT/);
 assert.match(source,/const allowed=!origin\|\|origin==='null'\|\|localOrigin\|\|origin==='capacitor:\/\/localhost'/);
 assert.doesNotMatch(source,/\\\\n\s+const allowed/);
-for(const tool of ['studio_status','add_primitive','add_library_asset','create_procedural_city','create_terrain','create_building','create_forest','select_object','transform_selected','duplicate_selected','rename_selected','set_material_color','delete_selected']) {
+for(const tool of ['studio_status','add_primitive','add_library_asset','create_procedural_city','create_terrain','create_building','create_forest','select_object','transform_selected','duplicate_selected','rename_selected','set_material_color','set_material_preset','set_material_properties','delete_selected']) {
   assert.ok(source.includes("'"+tool+"'"),'Missing MCP tool: '+tool);
 }
 console.log('MCP source checks passed');

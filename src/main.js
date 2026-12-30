@@ -16,8 +16,11 @@ root.innerHTML=`
 <div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
-<div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
-<div class="section-title"><b>المشروع</b><span>05 / PROJECT</span></div><div class="tools project-tools"><button id="save-project"><i>↓</i><span>حفظ المشروع</span></button><button id="open-project"><i>↑</i><span>فتح مشروع</span></button></div><div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
+<div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / COLOR</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></div>
+<div class="section-title"><b>مكتبة الخامات</b><span>05 / SURFACE</span></div><div class="tools material-presets">
+<button data-material-preset="wood"><i>▤</i><span>خشب</span></button><button data-material-preset="concrete"><i>▦</i><span>خرسانة</span></button><button data-material-preset="metal"><i>▧</i><span>معدن</span></button><button data-material-preset="glass"><i>◇</i><span>زجاج</span></button><button data-material-preset="grass"><i>♧</i><span>عشب</span></button><button data-material-preset="asphalt"><i>━</i><span>إسفلت</span></button></div>
+<div class="material-tuning"><label><span>الخشونة <output id="roughness-value">65%</output></span><input id="material-roughness" type="range" min="0" max="100" value="65"></label><label><span>المعدنية <output id="metalness-value">10%</output></span><input id="material-metalness" type="range" min="0" max="100" value="10"></label><button id="apply-material-properties">تطبيق خصائص الخامة</button></div>
+<div class="section-title"><b>المشروع</b><span>06 / PROJECT</span></div><div class="tools project-tools"><button id="save-project"><i>↓</i><span>حفظ المشروع</span></button><button id="open-project"><i>↑</i><span>فتح مشروع</span></button></div><div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
 <input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden><input id="project-input" type="file" accept=".json,.omni3d.json,application/json" hidden>`;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0e19);
 const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(5,4.2,6);
@@ -63,6 +66,60 @@ const asphaltMaterial=()=>new THREE.MeshStandardMaterial({
   color:0xffffff,map:asphaltTexture,bumpMap:asphaltTexture,bumpScale:.025,
   roughness:.96,side:THREE.DoubleSide
 });
+
+const materialPresetTextureCache=new Map();
+function createMaterialPresetTexture(preset){
+  if(preset==='asphalt')return asphaltTexture;
+  if(materialPresetTextureCache.has(preset))return materialPresetTextureCache.get(preset);
+  const size=128,canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
+  const hash=(x,y)=>{const n=Math.sin((x+19)*127.1+(y+37)*311.7)*43758.5453;return n-Math.floor(n);};
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const fine=(hash(x,y)-.5),broad=hash(Math.floor(x/9),Math.floor(y/9))-.5;
+    let r=128,g=128,b=128;
+    if(preset==='wood'){
+      const grain=Math.sin(y*.32+Math.sin(x*.075)*2.2)*13+Math.sin(y*1.7+x*.035)*3;
+      r=133+grain+fine*15+broad*10;g=88+grain*.66+fine*10+broad*7;b=52+grain*.34+fine*7;
+    }else if(preset==='concrete'){
+      const n=fine*25+broad*14;r=132+n;g=133+n;b=136+n;
+    }else if(preset==='metal'){
+      const brushed=Math.sin(y*.9)*3;r=112+fine*10+brushed;g=122+fine*10+brushed;b=133+fine*10+brushed;
+    }else if(preset==='grass'){
+      const n=fine*27+broad*17;r=67+n*.55;g=105+n;b=55+n*.45;
+    }
+    const i=(y*size+x)*4;
+    image.data[i]=Math.max(0,Math.min(255,r));image.data[i+1]=Math.max(0,Math.min(255,g));image.data[i+2]=Math.max(0,Math.min(255,b));image.data[i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  if(preset==='concrete'||preset==='grass'){
+    for(let i=0;i<150;i++){
+      const x=hash(i,5)*size,y=hash(i,13)*size,r=.25+hash(i,23)*.85;
+      ctx.fillStyle=preset==='grass'?'rgba(25,64,30,.22)':'rgba(45,48,52,.17)';
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    }
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.repeat.set(preset==='wood'?2:3,preset==='wood'?2:3);
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());texture.needsUpdate=true;
+  materialPresetTextureCache.set(preset,texture);
+  return texture;
+}
+function createMaterialPreset(preset){
+  const source=['wood','concrete','metal','grass','asphalt'].includes(preset)?createMaterialPresetTexture(preset):null;
+  const map=source?source.clone():null;if(map)map.needsUpdate=true;
+  const specs={
+    wood:{color:0xffffff,map,bumpMap:map,bumpScale:.045,roughness:.82,metalness:0},
+    concrete:{color:0xffffff,map,bumpMap:map,bumpScale:.035,roughness:.94,metalness:0},
+    metal:{color:0xffffff,map,bumpMap:map,bumpScale:.012,roughness:.32,metalness:.82},
+    glass:{color:0x8ec9df,transparent:true,opacity:.44,depthWrite:false,roughness:.12,metalness:.12,side:THREE.DoubleSide},
+    grass:{color:0xffffff,map,bumpMap:map,bumpScale:.02,roughness:.98,metalness:0},
+    asphalt:{color:0xffffff,map,bumpMap:map,bumpScale:.025,roughness:.96,metalness:.02,side:THREE.DoubleSide}
+  };
+  if(!specs[preset])throw new Error('Unknown material preset');
+  return new THREE.MeshStandardMaterial(specs[preset]);
+}
+
 function addRoadUVs(geometry,segments,repeatLength=6){
   const uv=[];
   for(let i=0;i<=segments;i++){
@@ -538,6 +595,17 @@ document.querySelector('#add-terrain').onclick=()=>{
 };
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
+document.querySelectorAll('[data-material-preset]').forEach(button=>button.onclick=()=>{
+  try{const result=omniSetMaterialPreset(button.dataset.materialPreset);status('تم تطبيق خامة '+result.preset+' على '+result.meshes+' مجسمات.');}
+  catch(error){status(error.message);}
+});
+const roughnessControl=document.querySelector('#material-roughness'),metalnessControl=document.querySelector('#material-metalness');
+roughnessControl.oninput=()=>document.querySelector('#roughness-value').textContent=roughnessControl.value+'%';
+metalnessControl.oninput=()=>document.querySelector('#metalness-value').textContent=metalnessControl.value+'%';
+document.querySelector('#apply-material-properties').onclick=()=>{
+  try{const result=omniSetMaterialProperties({roughness:Number(roughnessControl.value)/100,metalness:Number(metalnessControl.value)/100});status('تم تحديث خصائص الخامة على '+result.materialsChanged+' مواد.');}
+  catch(error){status(error.message);}
+};
 function disposeObjectResources(object){
   object.traverse(node=>{
     node.geometry?.dispose();
@@ -771,6 +839,42 @@ function omniSetSelectedColor(color){
   if(!changed)throw new Error('Selected object has no color-capable material');
   return {object:selected.name,color:'#'+hex,materialsChanged:changed};
 }
+function omniSetMaterialPreset(preset){
+  if(!selected)throw new Error('No object is selected');
+  const allowed=['wood','concrete','metal','glass','grass','asphalt'];
+  if(!allowed.includes(preset))throw new Error('Unsupported material preset');
+  let meshes=0,materialsChanged=0;
+  selected.traverse(node=>{
+    if(!node.isMesh||!node.material)return;
+    const oldMaterials=Array.isArray(node.material)?node.material:[node.material];
+    node.material=Array.isArray(node.material)?oldMaterials.map(()=>createMaterialPreset(preset)):createMaterialPreset(preset);
+    meshes++;materialsChanged+=oldMaterials.length;
+  });
+  if(!materialsChanged)throw new Error('Selected object has no mesh materials');
+  status('تم تطبيق الخامة: '+preset);
+  return {object:selected.name,preset,meshes,materialsChanged};
+}
+function omniSetMaterialProperties(properties){
+  if(!selected)throw new Error('No object is selected');
+  if(!properties||properties.roughness===undefined&&properties.metalness===undefined)throw new Error('Provide roughness or metalness');
+  for(const key of ['roughness','metalness']){
+    const value=properties[key];
+    if(value!==undefined&&(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1))throw new Error(key+' must be a number from 0 to 1');
+  }
+  let materialsChanged=0;
+  selected.traverse(node=>{
+    if(!node.isMesh||!node.material)return;
+    const materials=Array.isArray(node.material)?node.material:[node.material];
+    for(const material of materials){
+      if(properties.roughness!==undefined&&'roughness'in material)material.roughness=properties.roughness;
+      if(properties.metalness!==undefined&&'metalness'in material)material.metalness=properties.metalness;
+      materialsChanged++;
+      material.needsUpdate=true;
+    }
+  });
+  if(!materialsChanged)throw new Error('Selected object has no mesh materials');
+  return {object:selected.name,roughness:properties.roughness??null,metalness:properties.metalness??null,materialsChanged};
+}
 
 async function handleOmniMcpCommand(command){
   const args=command.args||{};
@@ -789,6 +893,8 @@ async function handleOmniMcpCommand(command){
     case 'duplicate_selected': return omniDuplicateSelected();
     case 'rename_selected': return omniRenameSelected(args.name);
     case 'set_material_color': return omniSetSelectedColor(args.color);
+    case 'set_material_preset': return omniSetMaterialPreset(args.preset);
+    case 'set_material_properties': return omniSetMaterialProperties(args);
     case 'select_object': {
       const target=args.name?objects.children.find(o=>o.name===args.name):objects.children[Number(args.index)];
       if(!target)throw new Error('Object not found');

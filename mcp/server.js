@@ -103,6 +103,17 @@ server.registerTool('set_material_color',{description:'Set the color of all colo
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
 
+
+server.registerTool('set_material_preset',{description:'Apply a lightweight procedural material preset to every mesh of the selected object.',inputSchema:{preset:z.enum(['wood','concrete','metal','glass','grass','asphalt'])}},async({preset})=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_material_preset',{preset}))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('set_material_properties',{description:'Set selected-object material roughness and/or metalness. Each value must be between 0 and 1.',inputSchema:{roughness:z.number().min(0).max(1).optional(),metalness:z.number().min(0).max(1).optional()}},async(args)=>{
+  if(args.roughness===undefined&&args.metalness===undefined)return {isError:true,content:[{type:'text',text:'Provide roughness or metalness'}]};
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_material_properties',args))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+
 server.registerTool('delete_selected',{description:'Delete the currently selected object and dispose its GPU resources.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('delete_selected'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}

@@ -29,8 +29,8 @@ Use the absolute path to this repository on your device. Start the editor separa
 - `add_primitive`: add a box, sphere or cylinder.
 - `add_library_asset`: add a bundled CC0 asset (house, car, tree, road, light, crosswalk, shop, restaurant, bench, bin, traffic, bus).
 - `create_procedural_city`, `create_terrain`, `create_building`, `create_forest`.
-- `select_object`, `transform_selected`, `duplicate_selected`, `rename_selected`, `set_material_color`, `delete_selected`.
-- `duplicate_selected` makes an independent mesh/material copy and selects it. `rename_selected` enforces unique names. `set_material_color` accepts a six-digit hex color such as `#33aaff` and updates all color-capable materials on the selected object.
+- `select_object`, `transform_selected`, `duplicate_selected`, `rename_selected`, `set_material_color`, `set_material_preset`, `set_material_properties`, `delete_selected`.
+- `duplicate_selected` makes an independent mesh/material copy and selects it. `rename_selected` enforces unique names. `set_material_color` accepts a six-digit hex color such as `#33aaff`. `set_material_preset` applies one of six lightweight procedural presets (wood, concrete, metal, glass, grass, asphalt). `set_material_properties` accepts roughness and/or metalness values from 0 to 1.
 - `save_project` downloads the native OMNI project JSON; `export_glb` downloads the current scene as GLB.
 
 ## Safety and current limits

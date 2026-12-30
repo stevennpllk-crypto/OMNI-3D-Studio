@@ -33,7 +33,7 @@ try{
   notify('notifications/initialized');
   const listed=await request('tools/list');
   const names=new Set((listed.tools||[]).map(tool=>tool.name));
-  const expected=['studio_status','add_primitive','add_library_asset','create_procedural_city','create_terrain','create_building','create_forest','select_object','transform_selected','save_project','export_glb','duplicate_selected','rename_selected','set_material_color','delete_selected'];
+  const expected=['studio_status','add_primitive','add_library_asset','create_procedural_city','create_terrain','create_building','create_forest','select_object','transform_selected','save_project','export_glb','duplicate_selected','rename_selected','set_material_color','set_material_preset','set_material_properties','delete_selected'];
   for(const name of expected)assert.ok(names.has(name),'MCP server did not register '+name);
   console.log('MCP runtime handshake passed; '+names.size+' tools registered.');
 }catch(error){console.error(error);process.exitCode=1;}

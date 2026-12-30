@@ -11,3 +11,11 @@
 .world-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.world-tools button{min-height:58px}
 
 .library-tools{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-8px}.library-tools button{min-height:58px}.library-tools button i{color:#83c7b0}.library-tools button:disabled{opacity:.45;cursor:wait}
+
+.material-presets{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-8px}.material-presets button{min-height:58px}.material-presets button i{color:#b7a5ff}
+.material-tuning{display:grid;gap:10px;margin:-4px 0 18px;padding:12px;border:1px solid #ffffff10;border-radius:13px;background:#0d1220}
+.material-tuning label{display:grid;gap:5px;font-size:10px;color:#aeb4cf}
+.material-tuning label span{display:flex;justify-content:space-between}
+.material-tuning output{color:#a99aff;font-variant-numeric:tabular-nums}
+.material-tuning input{width:100%;accent-color:#927bff}
+.material-tuning button{min-height:38px;border-radius:10px;background:#292447;color:#e4ddff;font-size:11px;font-weight:700}
