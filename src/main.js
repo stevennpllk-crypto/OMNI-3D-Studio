@@ -164,20 +164,88 @@ function addCurvedRoad(){
 }
 function addBuilding(){
   const building=new THREE.Group();building.name='building_'+(objects.children.length+1);
-  const width=2.4+Math.random()*1.4,depth=2.2+Math.random()*1.2,height=2.8+Math.random()*2.2;
-  const wallMat=new THREE.MeshStandardMaterial({color:0xaaa9a3,roughness:.9});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),wallMat);
-  body.position.y=height/2;building.add(body);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(width+.16,.18,depth+.16),new THREE.MeshStandardMaterial({color:0x454b59,roughness:1}));
-  roof.position.y=height+.09;building.add(roof);
-  const door=new THREE.Mesh(new THREE.BoxGeometry(.62,1.35,.06),new THREE.MeshStandardMaterial({color:0x49372e,roughness:1}));
-  door.position.set(0,.675,depth/2+.035);building.add(door);
-  const windowMat=new THREE.MeshStandardMaterial({color:0x79b8d2,metalness:.15,roughness:.25});
-  for(const x of [-width*.28,width*.28])for(const y of [1.45,height-1]){
-    if(y>1.1){const windowMesh=new THREE.Mesh(new THREE.BoxGeometry(.48,.62,.07),windowMat);windowMesh.position.set(x,y,depth/2+.04);building.add(windowMesh);}
+  const width=2.8+Math.random()*1.2,depth=2.6+Math.random()*1.1;
+  const floors=2+Math.floor(Math.random()*2),floorHeight=1.75,height=floors*floorHeight+.35;
+  const palette=[0xb9b0a0,0xa7a49b,0xc4b7a4,0x999b98,0xb5a99a];
+  const wallMat=new THREE.MeshStandardMaterial({color:palette[Math.floor(Math.random()*palette.length)],roughness:.92});
+  const trimMat=new THREE.MeshStandardMaterial({color:0xe0d6c4,roughness:.85});
+  const darkMat=new THREE.MeshStandardMaterial({color:0x343943,roughness:.9});
+  const glassMat=new THREE.MeshStandardMaterial({color:0x527d91,metalness:.18,roughness:.24});
+  const metalMat=new THREE.MeshStandardMaterial({color:0x454d58,metalness:.65,roughness:.38});
+  const woodMat=new THREE.MeshStandardMaterial({color:0x49372e,roughness:.85});
+  const addPart=(geometry,material,x,y,z,parent=building)=>{
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  };
+  // Main masonry volume and raised foundation.
+  addPart(new THREE.BoxGeometry(width,height,depth),wallMat,0,height/2,0);
+  addPart(new THREE.BoxGeometry(width+.14,.22,depth+.14),darkMat,0,.11,0);
+  // Floor bands and subtle corner pilasters break up the flat facade.
+  for(let floor=1;floor<floors;floor++){
+    const y=floor*floorHeight;
+    addPart(new THREE.BoxGeometry(width+.12,.11,depth+.12),trimMat,0,y,0);
+  }
+  for(const x of [-width/2+.09,width/2-.09]){
+    addPart(new THREE.BoxGeometry(.16,height-.25,.16),trimMat,x,height/2,depth/2+.015);
+  }
+  // Repeated framed windows on the front and rear elevations.
+  const windowXs=floors===3?[-width*.31,0,width*.31]:[-width*.28,width*.28];
+  for(let floor=0;floor<floors;floor++){
+    const y=.62+floor*floorHeight;
+    for(const x of windowXs){
+      addPart(new THREE.BoxGeometry(.62,.88,.075),darkMat,x,y,depth/2+.045);
+      addPart(new THREE.BoxGeometry(.5,.74,.035),glassMat,x,y,depth/2+.09);
+      addPart(new THREE.BoxGeometry(.66,.09,.13),trimMat,x,y-.49,depth/2+.07);
+      addPart(new THREE.BoxGeometry(.66,.07,.12),trimMat,x,y+.49,depth/2+.07);
+      addPart(new THREE.BoxGeometry(.055,.88,.12),trimMat,x-.33,y,depth/2+.07);
+      addPart(new THREE.BoxGeometry(.055,.88,.12),trimMat,x+.33,y,depth/2+.07);
+      // A narrow central mullion adds believable window construction.
+      addPart(new THREE.BoxGeometry(.035,.74,.025),metalMat,x,y,depth/2+.115);
+    }
+    // Smaller side windows add depth when the building is viewed obliquely.
+    for(const side of [-1,1]){
+      addPart(new THREE.BoxGeometry(.07,.72,.52),darkMat,side*(width/2+.035),y,0);
+      addPart(new THREE.BoxGeometry(.035,.59,.39),glassMat,side*(width/2+.075),y,0);
+    }
+  }
+  // Ground-floor entrance, door surround and two shallow entry steps.
+  addPart(new THREE.BoxGeometry(.78,1.42,.09),trimMat,0,.76,depth/2+.055);
+  addPart(new THREE.BoxGeometry(.58,1.25,.055),woodMat,0,.69,depth/2+.11);
+  addPart(new THREE.BoxGeometry(.055,.055,.035),metalMat,.19,.68,depth/2+.145);
+  addPart(new THREE.BoxGeometry(1.02,.13,.42),darkMat,0,.12,depth/2+.24);
+  addPart(new THREE.BoxGeometry(.86,.1,.25),trimMat,0,.23,depth/2+.18);
+  // Shallow balconies with metal rails on selected upper windows.
+  if(floors>1){
+    const balconyY=floorHeight+.12;
+    for(const x of windowXs.slice(0,Math.min(2,windowXs.length))){
+      addPart(new THREE.BoxGeometry(.94,.09,.48),darkMat,x,balconyY,depth/2+.27);
+      addPart(new THREE.BoxGeometry(.94,.055,.055),metalMat,x,balconyY+.48,depth/2+.48);
+      for(let post=0;post<5;post++){
+        addPart(new THREE.BoxGeometry(.035,.44,.035),metalMat,x-.44+post*.22,balconyY+.25,depth/2+.48);
+      }
+      for(const side of [-1,1]){
+        addPart(new THREE.BoxGeometry(.045,.42,.38),metalMat,x+side*.46,balconyY+.24,depth/2+.29);
+      }
+    }
+  }
+  // Compact rooftop parapet and a small rooftop service block.
+  const roofY=height+.08;
+  addPart(new THREE.BoxGeometry(width+.22,.16,depth+.22),darkMat,0,roofY,0);
+  for(const side of [-1,1]){
+    addPart(new THREE.BoxGeometry(width+.22,.32,.12),trimMat,0,height+.28,side*(depth/2+.05));
+    addPart(new THREE.BoxGeometry(.12,.32,depth+.22),trimMat,side*(width/2+.05),height+.28,0);
+  }
+  addPart(new THREE.BoxGeometry(.72,.48,.62),wallMat,width*.22,height+.4,-depth*.18);
+  // Small wall-mounted AC units create useful close-up facade detail.
+  for(let floor=1;floor<floors;floor++){
+    const y=floor*floorHeight+.42;
+    addPart(new THREE.BoxGeometry(.38,.28,.2),trimMat,width*.34,y,depth/2+.12);
+    addPart(new THREE.BoxGeometry(.24,.035,.025),metalMat,width*.34,y,depth/2+.23);
   }
   const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
-  building.position.set(x,groundHeight(x,z),z);objects.add(building);select(building);count();status('تم إنشاء مبنى أولي قابل للتحرير والتصدير.');
+  building.position.set(x,groundHeight(x,z),z);
+  objects.add(building);select(building);count();
+  status('تم إنشاء مبنى متعدد الطوابق بواجهات ونوافذ وشرفات وتفاصيل سطح.');
 }
 function addVehicle(){
   const car=new THREE.Group();
