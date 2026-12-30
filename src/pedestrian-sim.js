@@ -247,7 +247,7 @@ export function createPedestrianNetworkAgents(network,options={}){
   const count=options.count??4,baseSpeed=options.baseSpeed??1.12;
   if(!Number.isInteger(count)||count<1||count>8)throw new RangeError('Pedestrian network agent count must be between 1 and 8');
   if(typeof baseSpeed!=='number'||!Number.isFinite(baseSpeed)||baseSpeed<.4||baseSpeed>2.5)throw new RangeError('Pedestrian network speed must be between 0.4 and 2.5');
-  const starts=network.edges.map((edge,index)=>({edge,index})).filter(item=>item.edge.kind==='sidewalk'&&item.edge.length>1);
+  const starts=network.edges.map((edge,index)=>({edge,index})).filter(item=>item.edge.kind==='sidewalk'&&item.edge.length>.35);
   if(!starts.length)throw new RangeError('Pedestrian network has no usable sidewalk edges');
   return Array.from({length:count},(_,index)=>{
     const start=starts[index%starts.length],direction=index%2===0?1:-1;
