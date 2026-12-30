@@ -104,7 +104,7 @@ assert.ok(editor.includes('function createOrganicCityStreetLamp('),'Organic city
 assert.ok(editor.includes('omniWindowMaterial'),'Building windows must support emissive night lighting');
 assert.ok(editor.includes('omniStreetLight'),'Street lamps must support emissive night lighting');
 assert.ok(editor.includes('objects.userData.omniEnvironment={lightingMode}'),'Lighting mode must be saved with project scene data');
-assert.ok(editor.includes("parsed.userData?.omniEnvironment?.lightingMode==='night'"),'Night lighting mode must be restored when opening a project');
+assert.ok(editor.includes("objects.userData.omniEnvironment?.lightingMode==='night'"),'Night lighting mode must be restored when opening a project');
 assert.ok(editor.includes("case 'set_lighting_mode'"),'Lighting mode MCP route is missing');
 assert.ok(server.includes("'set_lighting_mode'"),'Lighting mode MCP tool is missing');
 assert.ok(editor.includes("' مشاة'"),'Pedestrian count must be shown in traffic status');
