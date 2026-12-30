@@ -13,8 +13,8 @@ root.innerHTML=`
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
-<div class="section-title"><b>اللون</b><span>03 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
-<div class="section-title"><b>المشروع</b><span>04 / PROJECT</span></div><div class="tools project-tools"><button id="save-project"><i>↓</i><span>حفظ المشروع</span></button><button id="open-project"><i>↑</i><span>فتح مشروع</span></button></div><div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
+<div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
+<div class="section-title"><b>المشروع</b><span>05 / PROJECT</span></div><div class="tools project-tools"><button id="save-project"><i>↓</i><span>حفظ المشروع</span></button><button id="open-project"><i>↑</i><span>فتح مشروع</span></button></div><div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
 <input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden><input id="project-input" type="file" accept=".json,.omni3d.json,application/json" hidden>`;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0e19);
 const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(5,4.2,6);
@@ -32,8 +32,20 @@ let selected=null;const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector
 function resize(){const el=document.querySelector('#viewport'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 new ResizeObserver(resize).observe(document.querySelector('#viewport'));resize();
 const status=t=>document.querySelector('#status').textContent=t;
-const count=()=>document.querySelector('#object-count').textContent=objects.children.length+' عناصر';
-function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');}
+const refreshHierarchy=()=>{
+  const list=document.querySelector('#hierarchy');
+  list.replaceChildren();
+  if(!objects.children.length){const empty=document.createElement('span');empty.className='empty-hierarchy';empty.textContent='لا توجد عناصر بعد';list.append(empty);return;}
+  objects.children.forEach((object,index)=>{
+    const item=document.createElement('button');
+    item.className='hierarchy-item'+(selected===object?' active':'');
+    item.type='button';item.textContent=object.name||('عنصر '+(index+1));
+    item.onclick=()=>select(object);
+    list.append(item);
+  });
+};
+const count=()=>{document.querySelector('#object-count').textContent=objects.children.length+' عناصر';refreshHierarchy();};
+function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');refreshHierarchy();}
 function add(type){const geo=type==='sphere'?new THREE.SphereGeometry(.7,20,14):type==='cylinder'?new THREE.CylinderGeometry(.55,.55,1.2,20):new THREE.BoxGeometry(1.2,1.2,1.2);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8b7cff,roughness:.6}));mesh.position.set((Math.random()-.5)*1.2,.65,(Math.random()-.5)*1.2);mesh.name=type+'_'+(objects.children.length+1);objects.add(mesh);select(mesh);count();}
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
