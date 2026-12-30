@@ -89,6 +89,20 @@ server.registerTool('export_glb',{description:'Export the current scene as a bin
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('export_glb'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
+
+server.registerTool('duplicate_selected',{description:'Duplicate the selected scene object, including its mesh geometry and materials, and select the copy.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('duplicate_selected'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('rename_selected',{description:'Rename the currently selected scene object. Names are unique and limited to 64 characters.',inputSchema:{name:z.string().min(1).max(64)}},async(args)=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('rename_selected',args))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('set_material_color',{description:'Set the color of all color-capable materials on the selected object using a six-digit hexadecimal color.',inputSchema:{color:z.string().regex(/^#?(?:[0-9a-fA-F]{6})$/)}},async(args)=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('set_material_color',args))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+
 server.registerTool('delete_selected',{description:'Delete the currently selected object and dispose its GPU resources.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('delete_selected'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}

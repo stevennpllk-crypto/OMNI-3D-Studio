@@ -729,6 +729,49 @@ async function omniAddLibraryAsset(key){
   objects.add(asset);select(asset);count();status('أضاف الذكاء الاصطناعي أصلاً: '+item.name);
   return {added:asset.name};
 }
+
+function omniUniqueObjectName(base,exclude=null){
+  const clean=String(base||'Object').trim().slice(0,64)||'Object';
+  let name=clean,index=2;
+  while(objects.children.some(object=>object!==exclude&&object.name===name))name=clean+'_'+index++;
+  return name;
+}
+function omniDuplicateSelected(){
+  if(!selected)throw new Error('No object is selected');
+  const original=selected,copy=original.clone(true);
+  copy.traverse(node=>{
+    if(node.isMesh){
+      if(node.geometry)node.geometry=node.geometry.clone();
+      if(node.material)node.material=Array.isArray(node.material)?node.material.map(material=>material.clone()):node.material.clone();
+    }
+  });
+  copy.name=omniUniqueObjectName((original.name||'Object')+'_copy');
+  copy.position.x+=1.25;
+  objects.add(copy);select(copy);count();
+  return {duplicated:original.name,created:copy.name};
+}
+function omniRenameSelected(name){
+  if(!selected)throw new Error('No object is selected');
+  if(typeof name!=='string'||!name.trim()||name.trim().length>64)throw new Error('Name must contain 1 to 64 characters');
+  const previous=selected.name;
+  selected.name=omniUniqueObjectName(name.trim(),selected);
+  count();status('تمت إعادة تسمية العنصر.');
+  return {renamed:previous,name:selected.name};
+}
+function omniSetSelectedColor(color){
+  if(!selected)throw new Error('No object is selected');
+  if(typeof color!=='string'||!/^#?(?:[0-9a-fA-F]{6})$/.test(color))throw new Error('Color must be a six-digit hexadecimal value');
+  const hex=color.startsWith('#')?color.slice(1):color;
+  let changed=0;
+  selected.traverse(node=>{
+    if(!node.isMesh||!node.material)return;
+    const materials=Array.isArray(node.material)?node.material:[node.material];
+    for(const material of materials)if(material.color){material.color.set('#'+hex);changed++;}
+  });
+  if(!changed)throw new Error('Selected object has no color-capable material');
+  return {object:selected.name,color:'#'+hex,materialsChanged:changed};
+}
+
 async function handleOmniMcpCommand(command){
   const args=command.args||{};
   switch(command.action){
@@ -743,6 +786,9 @@ async function handleOmniMcpCommand(command){
     case 'create_terrain': document.querySelector('#add-terrain').click();return {created:'terrain',scene:omniSceneSummary()};
     case 'create_building': addBuilding();select(objects.children[objects.children.length-1]);count();return {created:selected?.name};
     case 'create_forest': addForest();return {created:'forest',scene:omniSceneSummary()};
+    case 'duplicate_selected': return omniDuplicateSelected();
+    case 'rename_selected': return omniRenameSelected(args.name);
+    case 'set_material_color': return omniSetSelectedColor(args.color);
     case 'select_object': {
       const target=args.name?objects.children.find(o=>o.name===args.name):objects.children[Number(args.index)];
       if(!target)throw new Error('Object not found');
