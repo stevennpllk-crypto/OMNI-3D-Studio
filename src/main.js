@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -50,6 +50,39 @@ const count=()=>{document.querySelector('#object-count').textContent=objects.chi
 function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');refreshHierarchy();}
 function add(type){const geo=type==='sphere'?new THREE.SphereGeometry(.7,20,14):type==='cylinder'?new THREE.CylinderGeometry(.55,.55,1.2,20):new THREE.BoxGeometry(1.2,1.2,1.2);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8b7cff,roughness:.6}));mesh.position.set((Math.random()-.5)*1.2,.65,(Math.random()-.5)*1.2);mesh.name=type+'_'+(objects.children.length+1);objects.add(mesh);select(mesh);count();}
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
+function addTree(){
+  const tree=new THREE.Group();tree.name='tree_'+(objects.children.length+1);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.19,1.25,7),new THREE.MeshStandardMaterial({color:0x795137,roughness:1}));
+  trunk.position.y=.62;tree.add(trunk);
+  const crown=new THREE.Mesh(new THREE.ConeGeometry(.72,1.8,8),new THREE.MeshStandardMaterial({color:0x28764d,roughness:1}));
+  crown.position.y=1.9;tree.add(crown);
+  const crown2=new THREE.Mesh(new THREE.ConeGeometry(.55,1.35,8),new THREE.MeshStandardMaterial({color:0x36945d,roughness:1}));
+  crown2.position.y=2.55;tree.add(crown2);
+  tree.position.set((Math.random()-.5)*5,0,(Math.random()-.5)*5);objects.add(tree);select(tree);count();status('تمت إضافة شجرة منخفضة التفاصيل مناسبة للهاتف.');
+}
+function addRock(){
+  const geo=new THREE.DodecahedronGeometry(.65,0);
+  const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++){const k=.82+Math.random()*.34;pos.setXYZ(i,pos.getX(i)*k,pos.getY(i)*(.7+Math.random()*.3),pos.getZ(i)*k);}
+  geo.computeVertexNormals();
+  const rock=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x777b83,roughness:1,flatShading:true}));
+  rock.name='rock_'+(objects.children.length+1);rock.position.set((Math.random()-.5)*5,.28,(Math.random()-.5)*5);rock.rotation.set(Math.random()*.3,Math.random()*Math.PI,Math.random()*.3);rock.scale.set(1,.7+Math.random()*.5,1);
+  objects.add(rock);select(rock);count();status('تمت إضافة صخرة.');
+}
+function addRoad(){
+  const road=new THREE.Group();road.name='road_'+(objects.children.length+1);
+  const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(3,18),new THREE.MeshStandardMaterial({color:0x343a46,roughness:1,side:THREE.DoubleSide}));
+  asphalt.rotation.x=-Math.PI/2;asphalt.position.y=.035;road.add(asphalt);
+  const dashMaterial=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
+  for(let z=-7;z<=7;z+=3){
+    const dash=new THREE.Mesh(new THREE.BoxGeometry(.09,.025,1.25),dashMaterial);
+    dash.position.set(0,.06,z);road.add(dash);
+  }
+  road.position.set(0,0,0);objects.add(road);select(road);count();status('تم إنشاء طريق مستقيم بعلامات وسطية.');
+}
+document.querySelector('#add-tree').onclick=addTree;
+document.querySelector('#add-rock').onclick=addRock;
+document.querySelector('#add-road').onclick=addRoad;
 document.querySelector('#add-terrain').onclick=()=>{
   const size=24,segments=48,geometry=new THREE.PlaneGeometry(size,size,segments,segments);
   const positions=geometry.attributes.position;
