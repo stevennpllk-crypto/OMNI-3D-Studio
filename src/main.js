@@ -395,7 +395,7 @@ function addProceduralCity(){
   }
 
   // Raised sidewalks along both sides of each street, sampled against terrain.
-  const sidewalkMaterial=new THREE.MeshStandardMaterial({color:0x858b91,roughness:1});
+  const sidewalkMaterial=new THREE.MeshStandardMaterial({color:0x858b91,roughness:1,side:THREE.DoubleSide});
   const addSidewalk=(horizontal,line,side)=>{
     const segments=32,half=.22,offset=roadWidth/2+.24,vertices=[],indices=[];
     for(let i=0;i<=segments;i++){
