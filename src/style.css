@@ -3,3 +3,5 @@
 .hierarchy{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px;max-height:120px;overflow:auto}.hierarchy-item{min-height:38px;padding:7px 12px;border-radius:10px;background:#1a2030;border:1px solid #ffffff12;color:#c8cbe0;font-size:10px}.hierarchy-item.active{background:#302b50;border-color:#8d78ff88;color:#fff}.empty-hierarchy{font-size:10px;color:#777e9e;padding:8px 2px}
 
 .sculpt-tools{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:-8px}.sculpt-tools button{min-height:54px}
+
+.environment-tools{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-8px}.environment-tools button{min-height:56px}.environment-tools button i{color:#79c99b}
