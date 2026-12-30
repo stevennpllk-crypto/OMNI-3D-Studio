@@ -167,7 +167,7 @@ assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be avail
 assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
 assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
 assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
-assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents}'),'Traffic, sidewalk and crossing state must be saved with the city');
+assert.ok(editor.includes('omniTraffic:{version:2,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}'),'Traffic, sidewalk and crossing state must be saved with the city');
 assert.ok(editor.includes('advanceTrafficWithSignals('),'Signal-aware traffic movement must be active');
 assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line positions must be projected onto roads');
 assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
