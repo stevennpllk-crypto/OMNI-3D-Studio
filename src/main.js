@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -139,6 +139,44 @@ function addBuilding(){
   const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
   building.position.set(x,groundHeight(x,z),z);objects.add(building);select(building);count();status('تم إنشاء مبنى أولي قابل للتحرير والتصدير.');
 }
+function addVehicle(){
+  const car=new THREE.Group();
+  car.name='vehicle_car_'+(objects.children.length+1);
+  const paint=new THREE.MeshStandardMaterial({color:0x8b2635,metalness:.28,roughness:.38});
+  const glass=new THREE.MeshStandardMaterial({color:0x78b8d2,metalness:.12,roughness:.22});
+  const rubber=new THREE.MeshStandardMaterial({color:0x171a22,roughness:1});
+  const rim=new THREE.MeshStandardMaterial({color:0xaeb6c4,metalness:.7,roughness:.3});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.75,.58,3.45),paint);
+  body.position.y=.72;car.add(body);
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.68,.22,.92),paint);
+  hood.position.set(0,1.02,-1.12);car.add(hood);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.38,.72,1.62),glass);
+  cabin.position.set(0,1.27,.05);car.add(cabin);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.4,.12,1.42),paint);
+  roof.position.set(0,1.68,.05);car.add(roof);
+  const bumperMat=new THREE.MeshStandardMaterial({color:0x252a34,roughness:.8});
+  for(const z of [-1.78,1.78]){
+    const bumper=new THREE.Mesh(new THREE.BoxGeometry(1.78,.16,.12),bumperMat);
+    bumper.position.set(0,.55,z);car.add(bumper);
+  }
+  const lampMat=new THREE.MeshStandardMaterial({color:0xffedbd,emissive:0x66502a,roughness:.25});
+  for(const x of [-.58,.58]){
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(.34,.16,.06),lampMat);
+    lamp.position.set(x,.86,-1.76);car.add(lamp);
+    const tail=new THREE.Mesh(new THREE.BoxGeometry(.34,.14,.06),new THREE.MeshStandardMaterial({color:0xc72d32,emissive:0x3b0808}));
+    tail.position.set(x,.84,1.76);car.add(tail);
+  }
+  for(const x of [-.91,.91])for(const z of [-1.12,1.12]){
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.24,14),rubber);
+    wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);car.add(wheel);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.255,12),rim);
+    hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);car.add(hub);
+  }
+  const x=(Math.random()-.5)*8,z=(Math.random()-.5)*8;
+  car.position.set(x,groundHeight(x,z),z);
+  objects.add(car);select(car);count();
+  status('تمت إضافة سيارة منخفضة التفاصيل؛ يمكن تحديدها وتحريكها وتدويرها وتصديرها.');
+}
 function addDistrictRoad(horizontal){
   const segments=48,halfWidth=1.35,vertices=[],indices=[];
   for(let i=0;i<=segments;i++){
@@ -174,6 +212,7 @@ function addDistrict(){
 document.querySelector('#add-curved-road').onclick=addCurvedRoad;
 document.querySelector('#add-building').onclick=addBuilding;
 document.querySelector('#add-district').onclick=addDistrict;
+document.querySelector('#add-vehicle').onclick=addVehicle;
 function addRoad(){
   const road=new THREE.Group();road.name='road_'+(objects.children.length+1);
   const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(3,18),new THREE.MeshStandardMaterial({color:0x343a46,roughness:1,side:THREE.DoubleSide}));
