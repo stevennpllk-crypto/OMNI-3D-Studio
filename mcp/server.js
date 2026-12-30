@@ -10,7 +10,8 @@ const PORT=8765;
 const pending=new Map();
 let browser=null;
 const wss=new WebSocketServer({host:HOST,port:PORT,maxPayload:1024*1024,verifyClient:({origin},done)=>{
-  let localOrigin=false;try{const parsed=new URL(origin);localOrigin=['http:','https:'].includes(parsed.protocol)&&['localhost','127.0.0.1'].includes(parsed.hostname);}catch{}\n  const allowed=!origin||origin==='null'||localOrigin||origin==='capacitor://localhost';
+  let localOrigin=false;try{const parsed=new URL(origin);localOrigin=['http:','https:'].includes(parsed.protocol)&&['localhost','127.0.0.1'].includes(parsed.hostname);}catch{}
+  const allowed=!origin||origin==='null'||localOrigin||origin==='capacitor://localhost';
   done(allowed,allowed?undefined:403,'Origin not allowed');
 }});
 wss.on('connection',socket=>{
