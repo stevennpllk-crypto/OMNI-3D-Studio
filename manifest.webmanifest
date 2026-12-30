@@ -1,0 +1,4 @@
+{
+  "name":"OMNI 3D Studio","short_name":"OMNI 3D","description":"محرر ثلاثي الأبعاد للهاتف",
+  "start_url":"/","display":"standalone","background_color":"#090b14","theme_color":"#090b14","orientation":"any"
+}
