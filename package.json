@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "check:assets": "node scripts/check-assets.mjs",
     "mcp": "node mcp/server.js",
-    "check:mcp": "node --check mcp/server.js && node scripts/check-mcp.mjs"
+    "check:mcp": "node --check mcp/server.js && node scripts/check-mcp.mjs && node scripts/check-mcp-runtime.mjs"
   },
   "dependencies": {
     "@capacitor/android": "6.2.0",
