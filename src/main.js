@@ -759,6 +759,8 @@ async function handleOmniMcpCommand(command){
       }
       selected.updateMatrixWorld(true);gizmo.updateMatrixWorld(true);return {transformed:selected.name,position:selected.position.toArray(),rotation:selected.rotation.toArray(),scale:selected.scale.toArray()};
     }
+    case 'save_project': document.querySelector('#save-project').click();return {saved:'omni-project.omni3d.json'};
+    case 'export_glb': document.querySelector('#export').click();return {exportStarted:'omni-scene.glb'};
     case 'delete_selected': {
       if(!selected)throw new Error('No object is selected');
       const removed=selected.name;gizmo.detach();objects.remove(selected);disposeObjectResources(selected);selected=null;count();status('حذف الذكاء الاصطناعي العنصر: '+removed);

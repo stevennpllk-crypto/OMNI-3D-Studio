@@ -30,6 +30,7 @@ Use the absolute path to this repository on your device. Start the editor separa
 - `add_library_asset`: add a bundled CC0 asset (house, car, tree, road, light, crosswalk, shop, restaurant, bench, bin, traffic, bus).
 - `create_procedural_city`, `create_terrain`, `create_building`, `create_forest`.
 - `select_object`, `transform_selected`, `delete_selected`.
+- `save_project` downloads the native OMNI project JSON; `export_glb` downloads the current scene as GLB.
 
 ## Safety and current limits
 The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.

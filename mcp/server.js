@@ -80,6 +80,14 @@ server.registerTool('transform_selected',{description:'Set position, rotation (r
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('transform_selected',args))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
+server.registerTool('save_project',{description:'Save the current scene as a native OMNI project JSON download.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('save_project'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
+server.registerTool('export_glb',{description:'Export the current scene as a binary GLB download.',inputSchema:empty},async()=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('export_glb'))}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
 server.registerTool('delete_selected',{description:'Delete the currently selected object and dispose its GPU resources.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('delete_selected'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
