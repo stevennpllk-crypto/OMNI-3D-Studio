@@ -1004,8 +1004,8 @@ function updateTrafficSystems(deltaSeconds){
       const agent=system.state.pedestrianAgents[i],walker=system.walkers[i],path=system.state.pedestrianPaths[agent.pathIndex];
       if(!walker||!path)continue;
       const point=sampleTrafficPath(path.points,agent.progress,path.length);
-      walker.position.set(point.x,point.y-.06,point.z);walker.rotation.y=point.yaw;
-      const swing=Math.sin(agent.walkPhase)*.48,parts=system.pedestrianParts[i];
+      walker.position.set(point.x,point.y-.06,point.z);walker.rotation.y=point.yaw+(agent.direction<0?Math.PI:0);
+      const swing=Math.sin(agent.walkPhase)*.48*agent.direction,parts=system.pedestrianParts[i];
       if(parts?.leftLeg)parts.leftLeg.rotation.x=swing;
       if(parts?.rightLeg)parts.rightLeg.rotation.x=-swing;
       if(parts?.leftArm)parts.leftArm.rotation.x=-swing*.72;

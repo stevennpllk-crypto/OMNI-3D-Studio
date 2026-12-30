@@ -97,6 +97,7 @@ assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must 
 assert.ok(editor.includes('function createPedestrian('),'Pedestrian model is missing');
 assert.ok(editor.includes('createSidewalkPedestrianPaths('),'Pedestrians must follow generated sidewalk paths');
 assert.ok(editor.includes('advancePedestrianAgents('),'Pedestrian walking must be updated each frame');
+assert.ok(editor.includes('agent.direction<0?Math.PI:0'),'Pedestrians must face their direction of travel');
 assert.ok(editor.includes("' مشاة'"),'Pedestrian count must be shown in traffic status');
 assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
 assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');
