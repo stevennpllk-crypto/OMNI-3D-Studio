@@ -10,7 +10,9 @@
     "check:assets": "node scripts/check-assets.mjs",
     "mcp": "node mcp/server.js",
     "check:mcp": "node --check mcp/server.js && node scripts/check-mcp.mjs && node scripts/check-mcp-runtime.mjs",
-    "check:materials": "node scripts/check-materials.mjs"
+    "check:materials": "node scripts/check-materials.mjs",
+    "check:city": "node scripts/check-city.mjs",
+    "check:all": "npm run check:assets && npm run check:materials && npm run check:city && npm run check:mcp && npm run build"
   },
   "dependencies": {
     "@capacitor/android": "6.2.0",
