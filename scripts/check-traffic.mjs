@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {advanceTrafficAgents,createTrafficAgents,polylineLength,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
+import {advanceTrafficAgents,advanceTrafficWithSignals,createTrafficAgents,polylineLength,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
 
 const paths=[
   {kind:'main',points:[{x:0,y:0,z:0},{x:10,y:0,z:0}]},
@@ -30,11 +30,32 @@ assert.equal(trafficSignalPhase(8).horizontal,'yellow');
 assert.equal(trafficSignalPhase(10).vertical,'green');
 assert.equal(trafficSignalPhase(17).vertical,'yellow');
 assert.equal(trafficSignalPhase(18).horizontal,'green');
+assert.ok(Math.abs(projectPolylineProgress([{x:0,z:0},{x:10,z:0}],{x:5,z:2},10)-.5)<1e-8,'Polyline projection must find the closest progress');
 assert.throws(()=>polylineLength([{x:1,z:1},{x:1,z:1}]),/greater than zero/);
 assert.throws(()=>createTrafficAgents([]),/At least one/);
 assert.throws(()=>advanceTrafficAgents(first,-1),/Delta time/);
 assert.throws(()=>trafficSignalPhase(-1),/Signal time/);
-console.log('Traffic simulation checks passed; deterministic movement, pause, sampling and signal phases verified.');
+
+const controlledPath={id:'main',kind:'main',length:100,signalAxis:'horizontal',stopProgress:.5,points:[{x:0,z:0},{x:100,z:0}]};
+const stoppedCar={pathIndex:0,pathLength:100,progress:.45,speed:4,currentSpeed:4};
+for(let frame=0;frame<80;frame++)advanceTrafficWithSignals([stoppedCar],[controlledPath],.1,{horizontal:'red'});
+assert.ok(stoppedCar.progress<=controlledPath.stopProgress,'A car must never cross a red stop line');
+assert.equal(stoppedCar.currentSpeed,0,'A car must stop completely at a red light');
+assert.equal(stoppedCar.stoppedBySignal,true,'Signal stop state must be exposed to the editor');
+const heldProgress=stoppedCar.progress;
+for(let frame=0;frame<10;frame++)advanceTrafficWithSignals([stoppedCar],[controlledPath],.1,{horizontal:'yellow'});
+assert.equal(stoppedCar.progress,heldProgress,'Yellow must hold a stopped vehicle');
+for(let frame=0;frame<10;frame++)advanceTrafficWithSignals([stoppedCar],[controlledPath],.1,{horizontal:'green'});
+assert.ok(stoppedCar.progress>heldProgress,'A vehicle must accelerate again after green');
+
+const localPath={kind:'local',length:100,points:[{x:0,z:0},{x:100,z:0}]};
+const following=[{pathIndex:0,pathLength:100,progress:.1,speed:4,currentSpeed:4},{pathIndex:0,pathLength:100,progress:.15,speed:0,currentSpeed:0}];
+for(let frame=0;frame<100;frame++)advanceTrafficWithSignals(following,[localPath],.1,{});
+const gap=((following[1].progress-following[0].progress+1)%1)*100;
+assert.ok(gap>=3.75,'Following distance must remain close to the configured safe gap');
+assert.ok(following[0].stoppedByTraffic,'A following vehicle must report when it is held behind another car');
+assert.throws(()=>advanceTrafficWithSignals([],[], -1,{}),/Delta time/);
+console.log('Traffic simulation checks passed; deterministic motion, red/yellow stopping, green release, safe following, path projection and signal phases verified.');
 
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
@@ -43,6 +64,9 @@ assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle mod
 assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
 assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
 assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0}'),'Traffic state must be saved with the city');
+assert.ok(editor.includes('advanceTrafficWithSignals('),'Signal-aware traffic movement must be active');
+assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line positions must be projected onto roads');
+assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
 assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
 assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');
 console.log('Traffic editor, project persistence and MCP integration checks passed.');

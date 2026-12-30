@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createOrganicCityLayout } from './procedural-city.js';
-import { advanceTrafficAgents,createTrafficAgents,sampleTrafficPath,trafficSignalPhase } from './traffic-sim.js';
+import { advanceTrafficWithSignals,createTrafficAgents,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase } from './traffic-sim.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -857,9 +857,28 @@ function findOrganicJunction(paths){
   }
   return best||{x:0,z:0};
 }
+function prepareTrafficPaths(paths){
+  const mainPaths=paths.filter(path=>path.kind==='main');
+  const junction=findOrganicJunction(mainPaths);
+  mainPaths.forEach((path,index)=>{
+    path.signalAxis=path.signalAxis||(path.id?.includes('east-west')?'horizontal':(index===0?'horizontal':'vertical'));
+    if(!Number.isFinite(path.stopProgress)){
+      const junctionProgress=projectPolylineProgress(path.points,junction,path.length);
+      const offset=(Number.isFinite(path.width)?path.width*.5:1.4)+1.15;
+      path.stopProgress=Math.max(0,junctionProgress-offset/path.length);
+    }
+  });
+  return junction;
+}
 function registerTrafficSystem(city){
   const state=city?.userData?.omniTraffic;
   if(!state||!Array.isArray(state.paths)||!Array.isArray(state.agents))return null;
+  prepareTrafficPaths(state.paths);
+  for(const agent of state.agents){
+    if(!Number.isFinite(agent.currentSpeed))agent.currentSpeed=Number.isFinite(agent.speed)?agent.speed:0;
+    if(typeof agent.stoppedBySignal!=='boolean')agent.stoppedBySignal=false;
+    if(typeof agent.stoppedByTraffic!=='boolean')agent.stoppedByTraffic=false;
+  }
   const vehicles=new Array(state.agents.length),signals=[];
   city.traverse(node=>{
     const vehicleInfo=node.userData?.omniTrafficVehicle;
@@ -904,16 +923,18 @@ function updateTrafficSystems(deltaSeconds){
     const system=trafficSystems[index];
     if(system.city.parent!==objects){trafficSystems.splice(index,1);continue;}
     if(!trafficEnabled||system.state.enabled===false)continue;
-    advanceTrafficAgents(system.state.agents,deltaSeconds,true);
-    system.state.signalElapsed=(system.state.signalElapsed||0)+Math.min(deltaSeconds,.1);
+    const frameDelta=Math.min(deltaSeconds,.1);
+    system.state.signalElapsed=(system.state.signalElapsed||0)+frameDelta;
+    const phase=trafficSignalPhase(system.state.signalElapsed);
+    advanceTrafficWithSignals(system.state.agents,system.state.paths,frameDelta,phase);
     for(let i=0;i<system.state.agents.length;i++){
       const agent=system.state.agents[i],vehicle=system.vehicles[i],path=system.state.paths[agent.pathIndex];
       if(!vehicle||!path)continue;
       const point=sampleTrafficPath(path.points,agent.progress,path.length);
       vehicle.position.set(point.x,point.y,point.z);vehicle.rotation.y=point.yaw;
-      for(const wheel of vehicle.children)if(wheel.name==='traffic-wheel')wheel.rotation.x+=agent.speed*Math.min(deltaSeconds,.1)/.22;
+      const wheelSpeed=Number.isFinite(agent.currentSpeed)?agent.currentSpeed:agent.speed;
+      for(const wheel of vehicle.children)if(wheel.name==='traffic-wheel')wheel.rotation.x+=wheelSpeed*frameDelta/.22;
     }
-    const phase=trafficSignalPhase(system.state.signalElapsed);
     for(const signal of system.signals){
       const axis=signal.userData.omniTrafficSignal.axis,active=phase[axis];
       signal.traverse(node=>{
@@ -1001,7 +1022,17 @@ function addOrganicCity(options={}){
   }
   const agents=createTrafficAgents(trafficPaths);
   agents.forEach((agent,index)=>city.add(createTrafficVehicle(index)));
-  const junction=findOrganicJunction(trafficPaths);
+  const junction=prepareTrafficPaths(trafficPaths);
+  const stopLineMaterial=new THREE.MeshStandardMaterial({color:0xf2f2e9,roughness:.92});
+  for(const path of trafficPaths){
+    if(!Number.isFinite(path.stopProgress))continue;
+    const stopPoint=sampleTrafficPath(path.points,path.stopProgress,path.length);
+    const marking=new THREE.Mesh(new THREE.BoxGeometry(path.width*.92,.026,.13),stopLineMaterial);
+    marking.position.set(stopPoint.x,stopPoint.y+.028,stopPoint.z);
+    marking.rotation.y=stopPoint.yaw;
+    marking.name='traffic_stop_line';
+    city.add(marking);
+  }
   const signalOffsets=[
     {x:-2.2,z:-2.3,axis:'horizontal'},{x:2.2,z:2.3,axis:'horizontal'},
     {x:2.3,z:-2.2,axis:'vertical'},{x:-2.3,z:2.2,axis:'vertical'}

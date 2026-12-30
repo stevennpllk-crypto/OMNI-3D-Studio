@@ -38,6 +38,6 @@ Use the absolute path to this repository on your device. Start the editor separa
 - `save_project` downloads the native OMNI project JSON; `export_glb` downloads the current scene as GLB.
 
 ## Safety and current limits
-Organic cities include a lightweight animated traffic layer: low-poly cars follow sampled road paths and signal heads cycle through red, yellow and green. Traffic movement can be paused from the editor or through MCP; saved projects retain the traffic routes, vehicle positions and signal phase.
+Organic cities include a lightweight traffic simulation: cars approach marked stop lines, brake and wait during red or yellow, accelerate on green, and maintain a minimum following distance. Traffic lights cycle through red, yellow and green. Traffic movement can be paused from the editor or through MCP; saved projects retain routes, vehicle positions, current speed and signal phase. This is a low-cost kinematic simulation, not full vehicle physics or collision dynamics.
  
 The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.
