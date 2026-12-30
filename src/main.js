@@ -1,0 +1,47 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import './style.css';
+
+const root=document.querySelector('#app');
+root.innerHTML=`
+<header class="topbar"><div class="brand"><span class="brandmark">O</span><div><b>OMNI 3D</b><small>STUDIO · MOBILE</small></div></div><button id="export" class="primary">تصدير GLB</button></header>
+<main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
+<section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
+<button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
+<div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
+<button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
+<div class="section-title"><b>اللون</b><span>03 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
+<div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
+<input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>`;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0e19);
+const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(5,4.2,6);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.querySelector('#viewport').appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.08;
+scene.add(new THREE.HemisphereLight(0xcbd8ff,0x24243c,2));
+const key=new THREE.DirectionalLight(0xffffff,2);key.position.set(4,7,5);scene.add(key);
+const grid=new THREE.GridHelper(20,20,0x4c4e75,0x24283c);grid.position.y=-.01;scene.add(grid);
+const objects=new THREE.Group();scene.add(objects);
+const gizmo=new TransformControls(camera,renderer.domElement);scene.add(gizmo.getHelper());
+gizmo.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
+let selected=null;const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+function resize(){const el=document.querySelector('#viewport'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
+new ResizeObserver(resize).observe(document.querySelector('#viewport'));resize();
+const status=t=>document.querySelector('#status').textContent=t;
+const count=()=>document.querySelector('#object-count').textContent=objects.children.length+' عناصر';
+function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');}
+function add(type){const geo=type==='sphere'?new THREE.SphereGeometry(.7,20,14):type==='cylinder'?new THREE.CylinderGeometry(.55,.55,1.2,20):new THREE.BoxGeometry(1.2,1.2,1.2);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8b7cff,roughness:.6}));mesh.position.set((Math.random()-.5)*1.2,.65,(Math.random()-.5)*1.2);mesh.name=type+'_'+(objects.children.length+1);objects.add(mesh);select(mesh);count();}
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
+document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
+document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);selected.geometry?.dispose();selected.material?.dispose();selected=null;count();status('تم حذف العنصر.');};
+renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
+document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
+const input=document.querySelector('#file-input');document.querySelector('#import').onclick=()=>input.click();
+input.onchange=()=>{const f=input.files?.[0];if(!f)return;const url=URL.createObjectURL(f);new GLTFLoader().load(url,g=>{objects.add(g.scene);select(g.scene);count();status('تم استيراد الملف.');URL.revokeObjectURL(url);},undefined,()=>{status('تعذر فتح الملف.');URL.revokeObjectURL(url);});input.value='';};
+(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
