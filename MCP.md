@@ -1,0 +1,45 @@
+# OMNI 3D Studio — MCP connection
+
+OMNI exposes a local Model Context Protocol (MCP) server so a compatible AI client can inspect and edit the scene currently open in the Studio.
+
+## Requirements
+- Node.js 20 or newer.
+- Install dependencies in the project root: `npm install`.
+- Start the editor locally: `npm run dev`, then open `http://localhost:5173`.
+- Keep that browser tab open.
+- In a second terminal, start the MCP process with `npm run mcp`. MCP messages use stdio; the local browser bridge listens only on `127.0.0.1:8765`.
+
+## MCP client configuration
+For an MCP client that supports local stdio servers, configure the command as:
+```json
+{
+  "mcpServers": {
+    "omni-3d-studio": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/OMNI-3D-Studio/mcp/server.js"],
+      "cwd": "/ABSOLUTE/PATH/TO/OMNI-3D-Studio"
+    }
+  }
+}
+```
+Use the absolute path to this repository on your device. Start the editor separately with `npm run dev`.
+
+## Available AI tools
+- `studio_status`: inspect scene objects and selection.
+- `add_primitive`: add a box, sphere or cylinder.
+- `add_library_asset`: add a bundled CC0 asset (house, car, tree, road, light, crosswalk, shop, restaurant, bench, bin, traffic, bus).
+- `create_procedural_city`: the original compact fixed-grid generator.
+- `create_organic_city`: seeded organic arterial/local streets with 6–18 editable buildings; accepts `seed` (0–2147483647), `density` (1–3), and `buildingCount` (6–18).
+- `create_terrain`, `create_building`, `create_forest`.
+- `traffic_status`: inspect active organic city traffic, vehicle, pedestrian, protected-crossing and signal counts, including pedestrian graph sizes.
+- `pedestrian_network_status`: inspect connected sidewalk/crosswalk graph nodes and edges, active route walkers, walkers currently on a crosswalk, and completed crossings.
+- `set_traffic_enabled`: pause or resume vehicle and pedestrian movement without deleting scene objects.
+- `set_lighting_mode`: switch the Studio between `day` and `night` lighting; affects window and street-lamp emissive materials.
+- `select_object`, `transform_selected`, `duplicate_selected`, `rename_selected`, `set_material_color`, `set_material_preset`, `set_material_properties`, `delete_selected`.
+- `duplicate_selected` makes an independent mesh/material copy and selects it. `rename_selected` enforces unique names. `set_material_color` accepts a six-digit hex color such as `#33aaff`. `set_material_preset` applies one of six lightweight procedural presets (wood, concrete, metal, glass, grass, asphalt). `set_material_properties` accepts roughness and/or metalness values from 0 to 1.
+- `save_project` downloads the native OMNI project JSON; `export_glb` downloads the current scene as GLB.
+
+## Safety and current limits
+Organic cities include a lightweight traffic simulation: cars approach marked stop lines, brake and wait during red or yellow, accelerate on green, and maintain a minimum following distance. Four low-poly pedestrians follow a connected sidewalk graph spanning main and local streets. The graph joins near-perpendicular sidewalk junctions with short connectors and attaches marked zebra crossings only to their matching sidewalks. Pedestrians can move between street segments, but crossing edges remain locked until their dedicated all-red vehicle interval, when both vehicle directions are stopped; horizontal and vertical crossing windows are separate and never overlap. A day/night switch changes ambient and directional lighting and enables emissive building windows and street-lamp bulbs; these are emissive visual effects rather than per-lamp dynamic point lights. Traffic lights cycle through red, yellow and green. Saved projects retain the selected environment mode. Vehicle and pedestrian movement can be paused from the editor or through MCP; saved projects retain routes, positions, speeds and animation phase. This is a low-cost kinematic simulation with a compact, signal-gated pedestrian route graph; it is not full vehicle physics or collision dynamics.
+ 
+The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.

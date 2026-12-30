@@ -1,0 +1,6 @@
+{
+  "appId": "com.omni3dstudio.app",
+  "appName": "OMNI 3D Studio",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
