@@ -11,6 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -48,6 +49,22 @@ const count=()=>{document.querySelector('#object-count').textContent=objects.chi
 function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');refreshHierarchy();}
 function add(type){const geo=type==='sphere'?new THREE.SphereGeometry(.7,20,14):type==='cylinder'?new THREE.CylinderGeometry(.55,.55,1.2,20):new THREE.BoxGeometry(1.2,1.2,1.2);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8b7cff,roughness:.6}));mesh.position.set((Math.random()-.5)*1.2,.65,(Math.random()-.5)*1.2);mesh.name=type+'_'+(objects.children.length+1);objects.add(mesh);select(mesh);count();}
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
+document.querySelector('#add-terrain').onclick=()=>{
+  const size=24,segments=48,geometry=new THREE.PlaneGeometry(size,size,segments,segments);
+  const positions=geometry.attributes.position;
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),z=positions.getY(i);
+    const ridge=Math.sin(x*.34)*Math.cos(z*.27)*.7;
+    const hills=Math.sin(x*.13+1.2)*Math.cos(z*.16-.5)*1.05;
+    const detail=Math.sin(x*.9+z*.55)*.10;
+    const plateau=Math.max(0,1-Math.hypot(x-4,z+3)/8)*.8;
+    positions.setZ(i,ridge+hills+detail+plateau);
+  }
+  geometry.computeVertexNormals();
+  const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x568b70,roughness:1,side:THREE.DoubleSide}));
+  terrain.rotation.x=-Math.PI/2;terrain.position.y=-.05;terrain.name='terrain_'+(objects.children.length+1);
+  objects.add(terrain);select(terrain);count();status('تم إنشاء تضاريس أولية قابلة للتحرير والتصدير.');
+};
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
 document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);selected.geometry?.dispose();selected.material?.dispose();selected=null;count();status('تم حذف العنصر.');};
