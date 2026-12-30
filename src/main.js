@@ -46,30 +46,45 @@ input.onchange=()=>{const f=input.files?.[0];if(!f)return;const url=URL.createOb
 
 const projectInput=document.querySelector('#project-input');
 document.querySelector('#save-project').onclick=()=>{
-  const data=JSON.stringify(objects.toJSON());
-  const blob=new Blob([data],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='omni-project.omni3d.json';a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-  status('تم حفظ المشروع. يمكنك فتحه لاحقاً.');
+  try{
+    const project={format:'omni3d-project',version:1,scene:objects.toJSON(),savedAt:new Date().toISOString()};
+    const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='omni-project.omni3d.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    status('تم حفظ المشروع بنجاح.');
+  }catch(error){status('تعذر حفظ المشروع.');}
 };
 document.querySelector('#open-project').onclick=()=>projectInput.click();
 projectInput.onchange=()=>{
   const file=projectInput.files?.[0];if(!file)return;
+  if(file.size>100*1024*1024){status('حجم ملف المشروع أكبر من 100 MB.');projectInput.value='';return;}
   const reader=new FileReader();
-  reader.onload=()=>{
+  reader.onload=async()=>{
     try{
-      const parsed=new THREE.ObjectLoader().parse(JSON.parse(reader.result));
+      const data=JSON.parse(reader.result);
+      const sceneData=data?.format==='omni3d-project'?data.scene:data;
+      if(!sceneData||typeof sceneData!=='object'||!sceneData.object)throw new Error('Invalid project');
+      status('جارٍ تحميل موارد المشروع...');
+      const parsed=await new THREE.ObjectLoader().parseAsync(sceneData);
       gizmo.detach();selected=null;
-      while(objects.children.length){
-        const child=objects.children[0];objects.remove(child);
+      for(const child of [...objects.children]){
+        objects.remove(child);
+        child.traverse(node=>{
+          node.geometry?.dispose();
+          const materials=Array.isArray(node.material)?node.material:(node.material?[node.material]:[]);
+          for(const material of materials){
+            for(const value of Object.values(material))if(value?.isTexture)value.dispose();
+            material.dispose();
+          }
+        });
       }
       for(const child of [...parsed.children])objects.add(child);
       count();status('تم فتح المشروع بنجاح.');
-    }catch(error){status('ملف المشروع غير صالح أو تالف.');}
+    }catch(error){console.error('OMNI project load failed:',error);status('تعذر فتح المشروع؛ لم يتم تغيير المشهد الحالي.');}
     projectInput.value='';
   };
-  reader.onerror=()=>{status('تعذرت قراءة ملف المشروع.');projectInput.value='';};
+  reader.onerror=()=>{status('تعذرت قراءة الملف.');projectInput.value='';};
   reader.readAsText(file);
 };
 
