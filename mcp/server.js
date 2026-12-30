@@ -58,6 +58,10 @@ server.registerTool('create_procedural_city',{description:'Generate the existing
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_city'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
 });
+server.registerTool('create_organic_city',{description:'Generate a deterministic organic street network with editable buildings. Seed 0-2147483647, road density 1-3 and 6-18 buildings.',inputSchema:{seed:z.number().int().min(0).max(2147483647).default(42),density:z.number().int().min(1).max(3).default(2),buildingCount:z.number().int().min(6).max(18).default(12)}},async(args)=>{
+  try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_organic_city',args),null,2)}]};}
+  catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
+});
 server.registerTool('create_terrain',{description:'Create the existing editable procedural terrain in the active scene.',inputSchema:empty},async()=>{
   try{return {content:[{type:'text',text:JSON.stringify(await callStudio('create_terrain'))}]};}
   catch(error){return {isError:true,content:[{type:'text',text:error.message}]};}
