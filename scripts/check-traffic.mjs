@@ -158,7 +158,7 @@ assert.ok(editor.includes('objects.userData.omniEnvironment={lightingMode}'),'Li
 assert.ok(editor.includes("objects.userData.omniEnvironment?.lightingMode==='night'"),'Night lighting mode must be restored when opening a project');
 assert.ok(editor.includes("case 'set_lighting_mode'"),'Lighting mode MCP route is missing');
 assert.ok(server.includes("'set_lighting_mode'"),'Lighting mode MCP tool is missing');
-assert.ok(editor.includes("' مشاة'"),'Pedestrian count must be shown in traffic status');
+assert.ok(editor.includes('مشاة · '),'Pedestrian count must be shown in traffic status');
 assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
 assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');
 console.log('Traffic editor, project persistence and MCP integration checks passed.');
