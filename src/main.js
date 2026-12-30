@@ -14,8 +14,8 @@ root.innerHTML=`
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>اللون</b><span>03 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
-<div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
-<input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>`;
+<div class="section-title"><b>المشروع</b><span>04 / PROJECT</span></div><div class="tools project-tools"><button id="save-project"><i>↓</i><span>حفظ المشروع</span></button><button id="open-project"><i>↑</i><span>فتح مشروع</span></button></div><div class="footer-note" id="status">اختر مجسماً أو أضف واحداً للبدء.</div></section></main>
+<input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden><input id="project-input" type="file" accept=".json,.omni3d.json,application/json" hidden>`;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0e19);
 const camera=new THREE.PerspectiveCamera(45,1,.1,100);camera.position.set(5,4.2,6);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'});
@@ -43,5 +43,35 @@ renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;
 document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
 const input=document.querySelector('#file-input');document.querySelector('#import').onclick=()=>input.click();
 input.onchange=()=>{const f=input.files?.[0];if(!f)return;const url=URL.createObjectURL(f);new GLTFLoader().load(url,g=>{objects.add(g.scene);select(g.scene);count();status('تم استيراد الملف.');URL.revokeObjectURL(url);},undefined,()=>{status('تعذر فتح الملف.');URL.revokeObjectURL(url);});input.value='';};
+
+const projectInput=document.querySelector('#project-input');
+document.querySelector('#save-project').onclick=()=>{
+  const data=JSON.stringify(objects.toJSON());
+  const blob=new Blob([data],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='omni-project.omni3d.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  status('تم حفظ المشروع. يمكنك فتحه لاحقاً.');
+};
+document.querySelector('#open-project').onclick=()=>projectInput.click();
+projectInput.onchange=()=>{
+  const file=projectInput.files?.[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const parsed=new THREE.ObjectLoader().parse(JSON.parse(reader.result));
+      gizmo.detach();selected=null;
+      while(objects.children.length){
+        const child=objects.children[0];objects.remove(child);
+      }
+      for(const child of [...parsed.children])objects.add(child);
+      count();status('تم فتح المشروع بنجاح.');
+    }catch(error){status('ملف المشروع غير صالح أو تالف.');}
+    projectInput.value='';
+  };
+  reader.onerror=()=>{status('تعذرت قراءة ملف المشروع.');projectInput.value='';};
+  reader.readAsText(file);
+};
+
 (function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
