@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -47,10 +47,18 @@ const refreshHierarchy=()=>{
   });
 };
 const count=()=>{document.querySelector('#object-count').textContent=objects.children.length+' عناصر';refreshHierarchy();};
-function select(o){selected=o;gizmo.detach();if(o){gizmo.attach(o);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');refreshHierarchy();}
+function select(o){gizmo.detach();if(o){while(o.parent&&o.parent!==objects)o=o.parent;}selected=o||null;if(selected){gizmo.attach(selected);status('تم تحديد العنصر.');}else status('لم يتم تحديد عنصر.');refreshHierarchy();}
 function add(type){const geo=type==='sphere'?new THREE.SphereGeometry(.7,20,14):type==='cylinder'?new THREE.CylinderGeometry(.55,.55,1.2,20):new THREE.BoxGeometry(1.2,1.2,1.2);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x8b7cff,roughness:.6}));mesh.position.set((Math.random()-.5)*1.2,.65,(Math.random()-.5)*1.2);mesh.name=type+'_'+(objects.children.length+1);objects.add(mesh);select(mesh);count();}
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
-function addTree(){
+function groundHeight(x,z){
+  const terrain=objects.children.find(o=>o.name?.startsWith('terrain_'));
+  if(!terrain)return 0;
+  terrain.updateMatrixWorld(true);
+  const down=new THREE.Raycaster(new THREE.Vector3(x,100,z),new THREE.Vector3(0,-1,0));
+  const hit=down.intersectObject(terrain,false)[0];
+  return hit?hit.point.y:0;
+}
+function makeTree(x,z){
   const tree=new THREE.Group();tree.name='tree_'+(objects.children.length+1);
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.12,.19,1.25,7),new THREE.MeshStandardMaterial({color:0x795137,roughness:1}));
   trunk.position.y=.62;tree.add(trunk);
@@ -58,7 +66,19 @@ function addTree(){
   crown.position.y=1.9;tree.add(crown);
   const crown2=new THREE.Mesh(new THREE.ConeGeometry(.55,1.35,8),new THREE.MeshStandardMaterial({color:0x36945d,roughness:1}));
   crown2.position.y=2.55;tree.add(crown2);
-  tree.position.set((Math.random()-.5)*5,0,(Math.random()-.5)*5);objects.add(tree);select(tree);count();status('تمت إضافة شجرة منخفضة التفاصيل مناسبة للهاتف.');
+  tree.position.set(x,groundHeight(x,z),z);objects.add(tree);return tree;
+}
+function addTree(){
+  const x=(Math.random()-.5)*12,z=(Math.random()-.5)*12;
+  const tree=makeTree(x,z);select(tree);count();status('أضيفت شجرة فوق سطح التضاريس.');
+}
+function addForest(){
+  const group=new THREE.Group();group.name='forest_'+(objects.children.length+1);
+  for(let i=0;i<12;i++){
+    const x=(Math.random()-.5)*15,z=(Math.random()-.5)*15;
+    const tree=makeTree(x,z);objects.remove(tree);group.add(tree);
+  }
+  objects.add(group);select(group);count();status('تم إنشاء مجموعة من 12 شجرة فوق التضاريس.');
 }
 function addRock(){
   const geo=new THREE.DodecahedronGeometry(.65,0);
@@ -66,7 +86,7 @@ function addRock(){
   for(let i=0;i<pos.count;i++){const k=.82+Math.random()*.34;pos.setXYZ(i,pos.getX(i)*k,pos.getY(i)*(.7+Math.random()*.3),pos.getZ(i)*k);}
   geo.computeVertexNormals();
   const rock=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x777b83,roughness:1,flatShading:true}));
-  rock.name='rock_'+(objects.children.length+1);rock.position.set((Math.random()-.5)*5,.28,(Math.random()-.5)*5);rock.rotation.set(Math.random()*.3,Math.random()*Math.PI,Math.random()*.3);rock.scale.set(1,.7+Math.random()*.5,1);
+  rock.name='rock_'+(objects.children.length+1);const rx=(Math.random()-.5)*12,rz=(Math.random()-.5)*12;rock.position.set(rx,groundHeight(rx,rz)+.28,rz);rock.rotation.set(Math.random()*.3,Math.random()*Math.PI,Math.random()*.3);rock.scale.set(1,.7+Math.random()*.5,1);
   objects.add(rock);select(rock);count();status('تمت إضافة صخرة.');
 }
 function addRoad(){
@@ -78,9 +98,10 @@ function addRoad(){
     const dash=new THREE.Mesh(new THREE.BoxGeometry(.09,.025,1.25),dashMaterial);
     dash.position.set(0,.06,z);road.add(dash);
   }
-  road.position.set(0,0,0);objects.add(road);select(road);count();status('تم إنشاء طريق مستقيم بعلامات وسطية.');
+  road.position.set(0,groundHeight(0,0),0);objects.add(road);select(road);count();status('تم إنشاء طريق مستقيم بعلامات وسطية.');
 }
 document.querySelector('#add-tree').onclick=addTree;
+document.querySelector('#add-forest').onclick=addForest;
 document.querySelector('#add-rock').onclick=addRock;
 document.querySelector('#add-road').onclick=addRoad;
 document.querySelector('#add-terrain').onclick=()=>{
@@ -103,7 +124,7 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.quer
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
 document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);selected.geometry?.dispose();selected.material?.dispose();selected=null;count();status('تم حذف العنصر.');};
 function sculptAt(clientX,clientY){
-  if(!sculptDirection||!selected?.isMesh||!selected.geometry?.attributes?.position)return false;
+  if(!sculptDirection||!selected?.isMesh||!selected.name?.startsWith('terrain_')||!selected.geometry?.attributes?.position)return false;
   const rect=renderer.domElement.getBoundingClientRect();
   pointer.set((clientX-rect.left)/rect.width*2-1,-((clientY-rect.top)/rect.height*2-1));
   raycaster.setFromCamera(pointer,camera);
@@ -117,8 +138,8 @@ function sculptAt(clientX,clientY){
   }
   pos.needsUpdate=true;selected.geometry.computeVertexNormals();selected.geometry.computeBoundingSphere();return true;
 }
-document.querySelector('#sculpt-up').onclick=()=>{sculptDirection=sculptDirection===1?0:1;gizmo.detach();document.querySelector('#sculpt-up').classList.toggle('active',sculptDirection===1);document.querySelector('#sculpt-down').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لرفع الأرض.':'تم إيقاف النحت.');};
-document.querySelector('#sculpt-down').onclick=()=>{sculptDirection=sculptDirection===-1?0:-1;gizmo.detach();document.querySelector('#sculpt-down').classList.toggle('active',sculptDirection===-1);document.querySelector('#sculpt-up').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لخفض الأرض.':'تم إيقاف النحت.');};
+document.querySelector('#sculpt-up').onclick=()=>{if(!selected?.name?.startsWith('terrain_')){status('حدد التضاريس أولاً لاستخدام النحت.');return;}sculptDirection=sculptDirection===1?0:1;gizmo.detach();document.querySelector('#sculpt-up').classList.toggle('active',sculptDirection===1);document.querySelector('#sculpt-down').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لرفع الأرض.':'تم إيقاف النحت.');};
+document.querySelector('#sculpt-down').onclick=()=>{if(!selected?.name?.startsWith('terrain_')){status('حدد التضاريس أولاً لاستخدام النحت.');return;}sculptDirection=sculptDirection===-1?0:-1;gizmo.detach();document.querySelector('#sculpt-down').classList.toggle('active',sculptDirection===-1);document.querySelector('#sculpt-up').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لخفض الأرض.':'تم إيقاف النحت.');};
 renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);if(sculptDirection&&selected&&sculptAt(e.clientX,e.clientY))return;const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
 renderer.domElement.addEventListener('pointermove',e=>{if(sculptDirection&&e.buttons===1&&selected)sculptAt(e.clientX,e.clientY);});
 document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
