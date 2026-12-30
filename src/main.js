@@ -918,7 +918,7 @@ function updateTrafficSystems(deltaSeconds){
       const axis=signal.userData.omniTrafficSignal.axis,active=phase[axis];
       signal.traverse(node=>{
         const bulb=node.userData?.omniSignalBulb;
-        if(bulb&&node.material)node.material.emissiveIntensity=bulb.color===active?.95:.035;
+        if(bulb&&node.material)node.material.emissiveIntensity=bulb.color===active?0.95:0.035;
       });
     }
   }

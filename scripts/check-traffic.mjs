@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {advanceTrafficAgents,createTrafficAgents,polylineLength,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
 
 const paths=[
@@ -34,3 +35,14 @@ assert.throws(()=>createTrafficAgents([]),/At least one/);
 assert.throws(()=>advanceTrafficAgents(first,-1),/Delta time/);
 assert.throws(()=>trafficSignalPhase(-1),/Signal time/);
 console.log('Traffic simulation checks passed; deterministic movement, pause, sampling and signal phases verified.');
+
+const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
+assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be available in the editor');
+assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
+assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
+assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
+assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0}'),'Traffic state must be saved with the city');
+assert.ok(editor.includes("case 'set_traffic_enabled'"),'Traffic enable MCP route is missing');
+assert.ok(server.includes("'traffic_status'")&&server.includes("'set_traffic_enabled'"),'Traffic MCP tools are missing');
+console.log('Traffic editor, project persistence and MCP integration checks passed.');
