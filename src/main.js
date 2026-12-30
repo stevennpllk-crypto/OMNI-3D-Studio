@@ -13,7 +13,7 @@ root.innerHTML=`
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
 <div class="section-title"><b>مكتبة أصول جاهزة</b><span>CC0 · GLB</span></div><div class="tools library-tools">
 <button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -358,6 +358,75 @@ function addDistrict(){
 }
 document.querySelector('#add-curved-road').onclick=addCurvedRoad;
 document.querySelector('#add-building').onclick=addBuilding;
+
+function addProceduralCity(){
+  const city=new THREE.Group();
+  city.name='procedural_city_'+(objects.children.length+1);
+  const roadMat=asphaltMaterial();
+  const roadWidth=2.25,roadSpan=25,roadLines=[-4.5,4.5];
+  // A compact connected street grid: two north/south and two east/west roads.
+  for(const horizontal of [true,false]){
+    for(const line of roadLines){
+      const segments=32,vertices=[],indices=[];
+      for(let i=0;i<=segments;i++){
+        const along=-roadSpan/2+roadSpan*i/segments;
+        for(const side of [-roadWidth/2,roadWidth/2]){
+          const x=horizontal?along:line+side;
+          const z=horizontal?line+side:along;
+          vertices.push(x,groundHeight(x,z)+.055,z);
+        }
+        if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+      }
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      geometry.setIndex(indices);geometry.computeVertexNormals();
+      addRoadUVs(geometry,segments,7);
+      const road=new THREE.Mesh(geometry,roadMat);
+      road.name=horizontal?'city_road_east_west':'city_road_north_south';
+      city.add(road);
+      const dashMat=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
+      for(let i=2;i<segments-1;i+=6){
+        const along=-roadSpan/2+roadSpan*i/segments;
+        const dash=new THREE.Mesh(new THREE.BoxGeometry(horizontal?.72:.09,.028,horizontal?.09:.72),dashMat);
+        dash.position.set(horizontal?along:line,groundHeight(horizontal?along:line,horizontal?line:along)+.09,horizontal?line:along);
+        city.add(dash);
+      }
+    }
+  }
+  // Fixed seed makes the same city reproducible; restore the app RNG immediately after generation.
+  let seed=0x4f4d4e49;
+  const originalRandom=Math.random;
+  Math.random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  try{
+    const plots=[-8.5,0,8.5];
+    for(let zi=0;zi<plots.length;zi++){
+      for(let xi=0;xi<plots.length;xi++){
+        const before=objects.children.length;
+        addBuilding();
+        const building=objects.children[objects.children.length-1];
+        if(building&&objects.children.length>before){
+          objects.remove(building);
+          building.position.set(plots[xi],groundHeight(plots[xi],plots[zi]),plots[zi]);
+          building.name='city_block_building_'+(zi*plots.length+xi+1);
+          city.add(building);
+        }
+      }
+    }
+    for(const [x,z] of [[-11,-8],[-11,0],[-11,8],[11,-8],[11,0],[11,8],[-8,-11],[0,-11],[8,-11],[-8,11],[0,11],[8,11]]){
+      const before=objects.children.length;
+      makeTree(x,z);
+      const tree=objects.children[objects.children.length-1];
+      if(tree&&objects.children.length>before){objects.remove(tree);city.add(tree);}
+    }
+  }finally{
+    Math.random=originalRandom;
+  }
+  objects.add(city);
+  select(city);count();
+  status('تم إنشاء مدينة إجرائية ثابتة البذرة: شبكة شوارع، 9 مبانٍ و12 شجرة. يمكنك تحديد المدينة وتحريكها أو تصديرها.');
+}
+document.querySelector('#add-city').onclick=addProceduralCity;
+
 document.querySelector('#add-district').onclick=addDistrict;
 document.querySelector('#add-vehicle').onclick=addVehicle;
 function addRoad(){
