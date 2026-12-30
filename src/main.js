@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -235,7 +235,62 @@ function sculptAt(clientX,clientY){
 }
 document.querySelector('#sculpt-up').onclick=()=>{if(!selected?.name?.startsWith('terrain_')){status('حدد التضاريس أولاً لاستخدام النحت.');return;}sculptDirection=sculptDirection===1?0:1;gizmo.detach();document.querySelector('#sculpt-up').classList.toggle('active',sculptDirection===1);document.querySelector('#sculpt-down').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لرفع الأرض.':'تم إيقاف النحت.');};
 document.querySelector('#sculpt-down').onclick=()=>{if(!selected?.name?.startsWith('terrain_')){status('حدد التضاريس أولاً لاستخدام النحت.');return;}sculptDirection=sculptDirection===-1?0:-1;gizmo.detach();document.querySelector('#sculpt-down').classList.toggle('active',sculptDirection===-1);document.querySelector('#sculpt-up').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لخفض الأرض.':'تم إيقاف النحت.');};
-renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);if(sculptDirection&&selected&&sculptAt(e.clientX,e.clientY))return;const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
+let roadDrawing=false,roadPoints=[],roadPreview=null;
+function roadPointFromPointer(clientX,clientY){
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointer.set((clientX-rect.left)/rect.width*2-1,-((clientY-rect.top)/rect.height*2-1));
+  raycaster.setFromCamera(pointer,camera);
+  const terrain=objects.children.filter(o=>o.name?.startsWith('terrain_'));
+  const hit=terrain.length?raycaster.intersectObjects(terrain,false)[0]:null;
+  if(hit)return hit.point.clone();
+  const ground=new THREE.Plane(new THREE.Vector3(0,1,0),0),point=new THREE.Vector3();
+  return raycaster.ray.intersectPlane(ground,point)?point:null;
+}
+function updateRoadPreview(){
+  if(roadPreview){scene.remove(roadPreview);roadPreview.geometry.dispose();roadPreview.material.dispose();roadPreview=null;}
+  if(roadPoints.length<2)return;
+  const curve=new THREE.CatmullRomCurve3(roadPoints);
+  roadPreview=new THREE.Line(curve.getPoints(48),new THREE.LineBasicMaterial({color:0x8e83ff}));
+  scene.add(roadPreview);
+}
+function finishDrawRoad(){
+  if(roadPoints.length<2){status('أضف نقطتين على الأقل لرسم الطريق.');return;}
+  const curve=new THREE.CatmullRomCurve3(roadPoints),segments=Math.max(32,roadPoints.length*16),half=1.35,vertices=[],indices=[];
+  for(let i=0;i<=segments;i++){
+    const t=i/segments,p=curve.getPoint(t),tangent=curve.getTangent(t).normalize();
+    const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+    for(const sign of [1,-1]){
+      const edge=p.clone().addScaledVector(side,half*sign);
+      edge.y=groundHeight(edge.x,edge.z)+.06;
+      vertices.push(edge.x,edge.y,edge.z);
+    }
+    if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const road=new THREE.Group();road.name='drawn_road_'+(objects.children.length+1);
+  road.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x303744,roughness:1,side:THREE.DoubleSide})));
+  const dashMat=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
+  for(let i=4;i<segments-2;i+=10){
+    const t=i/segments,p=curve.getPoint(t),tangent=curve.getTangent(t);
+    const dash=new THREE.Mesh(new THREE.BoxGeometry(.09,.035,.72),dashMat);
+    dash.position.set(p.x,groundHeight(p.x,p.z)+.095,p.z);
+    dash.rotation.y=Math.atan2(tangent.x,tangent.z);road.add(dash);
+  }
+  objects.add(road);select(road);count();
+  status('تم إنشاء الطريق المرسوم وحفظه ضمن عناصر المشروع.');
+  roadPoints=[];updateRoadPreview();
+}
+function setRoadDrawing(enabled){
+  roadDrawing=enabled;controls.enabled=!enabled&&!gizmo.dragging;
+  document.querySelector('#draw-road').classList.toggle('active',enabled);
+  document.querySelector('#draw-road span').textContent=enabled?'إنهاء الطريق':'رسم طريق';
+  if(enabled){roadPoints=[];status('المس نقاطاً متتابعة داخل المشهد، ثم اضغط إنهاء الطريق.');}
+  else{if(roadPoints.length>=2)finishDrawRoad();else{roadPoints=[];status('تم إلغاء رسم الطريق.');}if(roadPreview){scene.remove(roadPreview);roadPreview.geometry.dispose();roadPreview.material.dispose();roadPreview=null;}}
+}
+document.querySelector('#draw-road').onclick=()=>setRoadDrawing(!roadDrawing);
+renderer.domElement.addEventListener('pointerdown',e=>{if(roadDrawing){const point=roadPointFromPointer(e.clientX,e.clientY);if(point){roadPoints.push(point);updateRoadPreview();status('نقاط الطريق: '+roadPoints.length+' · اضغط إنهاء الطريق عند الاكتمال.');}return;}if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);if(sculptDirection&&selected&&sculptAt(e.clientX,e.clientY))return;const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
 renderer.domElement.addEventListener('pointermove',e=>{if(sculptDirection&&e.buttons===1&&selected)sculptAt(e.clientX,e.clientY);});
 document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
 const input=document.querySelector('#file-input');document.querySelector('#import').onclick=()=>input.click();
