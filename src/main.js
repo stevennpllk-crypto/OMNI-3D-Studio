@@ -167,11 +167,47 @@ function addVehicle(){
     tail.position.set(x,.84,1.76);car.add(tail);
   }
   for(const x of [-.91,.91])for(const z of [-1.12,1.12]){
-    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.24,14),rubber);
-    wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);car.add(wheel);
-    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.255,12),rim);
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.405,.405,.27,24),rubber);
+    wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);wheel.castShadow=true;car.add(wheel);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.205,.205,.285,20),rim);
     hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);car.add(hub);
+    const brake=new THREE.Mesh(new THREE.CylinderGeometry(.135,.135,.29,16),new THREE.MeshStandardMaterial({color:0x555b65,metalness:.65,roughness:.4}));
+    brake.rotation.z=Math.PI/2;brake.position.copy(wheel.position);car.add(brake);
   }
+  const darkTrim=new THREE.MeshStandardMaterial({color:0x202630,roughness:.7});
+  const chrome=new THREE.MeshStandardMaterial({color:0xb9c2cc,metalness:.82,roughness:.24});
+  const addDetail=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);car.add(m);return m;};
+  // Side mirrors and mirror stems.
+  for(const side of [-1,1]){
+    const stem=addDetail(new THREE.BoxGeometry(.08,.12,.18),darkTrim,side*.79,1.22,-.62);
+    stem.rotation.x=-.18;
+    addDetail(new THREE.BoxGeometry(.2,.14,.25),paint,side*.91,1.3,-.65);
+    // Door handles and subtle door shut-lines.
+    for(const z of [-.42,.72]){
+      addDetail(new THREE.BoxGeometry(.16,.045,.035),chrome,side*.884,1.02,z);
+    }
+    for(const z of [-.72,.48]){
+      const seam=addDetail(new THREE.BoxGeometry(.012,.48,.012),darkTrim,side*.884,.91,z);
+      seam.rotation.x=.04;
+    }
+    const sill=addDetail(new THREE.BoxGeometry(.055,.12,1.45),darkTrim,side*.88,.48,.08);
+  }
+  // Front grille, badge, registration plates and rear exhausts.
+  addDetail(new THREE.BoxGeometry(.72,.22,.055),darkTrim,0,.72,-1.765);
+  addDetail(new THREE.BoxGeometry(.13,.08,.035),chrome,0,.73,-1.8);
+  addDetail(new THREE.BoxGeometry(.52,.16,.035),chrome,0,.58,-1.805);
+  addDetail(new THREE.BoxGeometry(.5,.14,.035),chrome,0,.61,1.805);
+  for(const x of [-.52,.52]){
+    const exhaust=addDetail(new THREE.CylinderGeometry(.075,.075,.12,12),chrome,x,.48,1.78);
+    exhaust.rotation.x=Math.PI/2;
+    const sideGlass=addDetail(new THREE.BoxGeometry(.025,.38,.9),glass,x*1.012,1.31,.1);
+    sideGlass.rotation.z=0;
+  }
+  // Windshield and rear glass as separate glossy panels.
+  const wind=addDetail(new THREE.BoxGeometry(1.22,.42,.035),glass,0,1.43,-.78);
+  wind.rotation.x=-.22;
+  const rearGlass=addDetail(new THREE.BoxGeometry(1.18,.38,.035),glass,0,1.42,.86);
+  rearGlass.rotation.x=.22;
   const x=(Math.random()-.5)*8,z=(Math.random()-.5)*8;
   car.position.set(x,groundHeight(x,z),z);
   objects.add(car);select(car);count();
