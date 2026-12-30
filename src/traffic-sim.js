@@ -132,7 +132,8 @@ export function advanceTrafficWithSignals(agents,paths,deltaSeconds,phase,option
 export function sampleTrafficPath(points,progress,totalLength){
   const length=Number.isFinite(totalLength)&&totalLength>0?totalLength:polylineLength(points);
   if(typeof progress!=='number'||!Number.isFinite(progress))throw new TypeError('Traffic progress must be finite');
-  const target=((progress%1)+1)%1*length;
+  const normalizedProgress=progress===1?1:((progress%1)+1)%1;
+  const target=normalizedProgress*length;
   let travelled=0;
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i];
@@ -155,9 +156,12 @@ export function sampleTrafficPath(points,progress,totalLength){
 }
 export function trafficSignalPhase(elapsedSeconds){
   if(typeof elapsedSeconds!=='number'||!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)throw new RangeError('Signal time must be a non-negative finite number');
-  const time=elapsedSeconds%18;
-  if(time<7)return {horizontal:'green',vertical:'red',cycleTime:time};
-  if(time<9)return {horizontal:'yellow',vertical:'red',cycleTime:time};
-  if(time<16)return {horizontal:'red',vertical:'green',cycleTime:time};
-  return {horizontal:'red',vertical:'yellow',cycleTime:time};
+  const cycleNumber=Math.floor(elapsedSeconds/26);
+  const time=elapsedSeconds%26;
+  if(time<7)return {horizontal:'green',vertical:'red',pedestrianCrossing:null,cycleTime:time};
+  if(time<9)return {horizontal:'yellow',vertical:'red',pedestrianCrossing:null,cycleTime:time};
+  if(time<13)return {horizontal:'red',vertical:'red',pedestrianCrossing:'horizontal',crossingWindowId:cycleNumber*2,cycleTime:time};
+  if(time<20)return {horizontal:'red',vertical:'green',pedestrianCrossing:null,cycleTime:time};
+  if(time<22)return {horizontal:'red',vertical:'yellow',pedestrianCrossing:null,cycleTime:time};
+  return {horizontal:'red',vertical:'red',pedestrianCrossing:'vertical',crossingWindowId:cycleNumber*2+1,cycleTime:time};
 }

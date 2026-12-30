@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {advanceTrafficAgents,advanceTrafficWithSignals,createTrafficAgents,polylineLength,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase} from '../src/traffic-sim.js';
-import {advancePedestrianAgents,createPedestrianAgents} from '../src/pedestrian-sim.js';
+import {advanceCrossingPedestrianAgents,advancePedestrianAgents,createCrossingPedestrianAgents,createPedestrianAgents} from '../src/pedestrian-sim.js';
 
 const paths=[
   {kind:'main',points:[{x:0,y:0,z:0},{x:10,y:0,z:0}]},
@@ -28,9 +28,18 @@ assert.deepEqual({x:middle.x,z:middle.z},{x:5,z:0});
 assert.ok(Math.abs(middle.yaw-Math.PI/2)<1e-8,'Eastbound path yaw should face +X');
 assert.equal(trafficSignalPhase(0).horizontal,'green');
 assert.equal(trafficSignalPhase(8).horizontal,'yellow');
-assert.equal(trafficSignalPhase(10).vertical,'green');
-assert.equal(trafficSignalPhase(17).vertical,'yellow');
-assert.equal(trafficSignalPhase(18).horizontal,'green');
+assert.equal(trafficSignalPhase(10).horizontal,'red');
+assert.equal(trafficSignalPhase(10).vertical,'red');
+assert.equal(trafficSignalPhase(10).pedestrianCrossing,'horizontal');
+assert.equal(trafficSignalPhase(14).vertical,'green');
+assert.equal(trafficSignalPhase(21).vertical,'yellow');
+assert.equal(trafficSignalPhase(23).horizontal,'red');
+assert.equal(trafficSignalPhase(23).vertical,'red');
+assert.equal(trafficSignalPhase(23).pedestrianCrossing,'vertical');
+assert.equal(trafficSignalPhase(26).horizontal,'green');
+assert.equal(trafficSignalPhase(10).crossingWindowId,0);
+assert.equal(trafficSignalPhase(23).crossingWindowId,1);
+assert.equal(trafficSignalPhase(36).crossingWindowId,2,'Crossing window IDs must remain unique across signal cycles');
 assert.ok(Math.abs(projectPolylineProgress([{x:0,z:0},{x:10,z:0}],{x:5,z:2},10)-.5)<1e-8,'Polyline projection must find the closest progress');
 assert.throws(()=>polylineLength([{x:1,z:1},{x:1,z:1}]),/greater than zero/);
 assert.throws(()=>createTrafficAgents([]),/At least one/);
@@ -56,7 +65,7 @@ const gap=((following[1].progress-following[0].progress+1)%1)*100;
 assert.ok(gap>=3.75,'Following distance must remain close to the configured safe gap');
 assert.ok(following[0].stoppedByTraffic,'A following vehicle must report when it is held behind another car');
 assert.throws(()=>advanceTrafficWithSignals([],[], -1,{}),/Delta time/);
-console.log('Traffic simulation checks passed; deterministic motion, red/yellow stopping, green release, safe following, path projection and signal phases verified.');
+console.log('Traffic simulation checks passed; vehicle lights, protected pedestrian crossings, signal waiting, endpoint sampling and safe following verified.');
 
 const sidewalkPaths=[
   {id:'walk-a',length:20,points:[{x:0,y:0,z:0},{x:20,y:0,z:0}]},
@@ -84,19 +93,61 @@ assert.ok(exactEndpointWalker.progress>.9&&exactEndpointWalker.direction===-1,'A
 assert.throws(()=>createPedestrianAgents([]),/At least one pedestrian path/);
 assert.throws(()=>advancePedestrianAgents(pedestrians,sidewalkPaths,-1),/Delta time/);
 
+const crossingPaths=[
+  {id:'crosswalk-horizontal',signalAxis:'horizontal',length:4,points:[{x:0,y:0,z:-2},{x:0,y:0,z:2}]},
+  {id:'crosswalk-vertical',signalAxis:'vertical',length:4,points:[{x:-2,y:0,z:0},{x:2,y:0,z:0}]}
+];
+const crossingAgents=createCrossingPedestrianAgents(crossingPaths),crossingAgain=createCrossingPedestrianAgents(crossingPaths);
+assert.deepEqual(crossingAgents,crossingAgain,'Crossing pedestrian creation must be deterministic');
+assert.equal(crossingAgents.length,2);
+advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(8),true);
+assert.ok(crossingAgents.every(agent=>agent.state==='waiting'&&agent.progress===0),'Pedestrians must wait through yellow');
+advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(10),true);
+assert.equal(crossingAgents[0].state,'crossing','Horizontal road crossing should open only in its all-red window');
+assert.equal(crossingAgents[1].state,'waiting','Vertical crossing must wait for its own interval');
+for(let frame=0;frame<40;frame++)advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(10),true);
+assert.equal(crossingAgents[0].state,'waiting','Crossing pedestrian must return to waiting after reaching the opposite curb');
+assert.equal(crossingAgents[0].progress,1,'Crossing pedestrian must finish at the opposite curb');
+assert.equal(crossingAgents[0].crossings,1,'Completed crossing must be counted');
+const crossingHold=crossingAgents[0].progress;
+advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(14),true);
+assert.equal(crossingAgents[0].progress,crossingHold,'Completed pedestrian must wait for the next protected interval');
+advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(23),true);
+assert.equal(crossingAgents[1].state,'crossing','Vertical crossing should open during its protected interval');
+const pausedCrossing=crossingAgents[1].progress;
+advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(23),false);
+assert.equal(crossingAgents[1].progress,pausedCrossing,'Paused crossing simulation must not advance');
+for(let frame=0;frame<40;frame++)advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,.1,trafficSignalPhase(23),true);
+assert.equal(crossingAgents[1].progress,1);
+assert.equal(crossingAgents[1].crossings,1);
+assert.throws(()=>createCrossingPedestrianAgents([]),/At least one pedestrian crossing path/);
+assert.throws(()=>advanceCrossingPedestrianAgents(crossingAgents,crossingPaths,-1,{}),/Delta time/);
+assert.deepEqual({x:sampleTrafficPath(crossingPaths[0].points,1,4).x,z:sampleTrafficPath(crossingPaths[0].points,1,4).z},{x:0,z:2},'Progress 1 must sample the far endpoint rather than wrap to the start');
+
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
+const pedestrianSim=readFileSync(new URL('../src/pedestrian-sim.js',import.meta.url),'utf8');
 assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be available in the editor');
 assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
 assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
 assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
-assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents}'),'Traffic and pedestrian state must be saved with the city');
+assert.ok(editor.includes('omniTraffic:{version:1,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents}'),'Traffic, sidewalk and crossing state must be saved with the city');
 assert.ok(editor.includes('advanceTrafficWithSignals('),'Signal-aware traffic movement must be active');
 assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line positions must be projected onto roads');
 assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
 assert.ok(editor.includes('function createPedestrian('),'Pedestrian model is missing');
 assert.ok(editor.includes('createSidewalkPedestrianPaths('),'Pedestrians must follow generated sidewalk paths');
 assert.ok(editor.includes('advancePedestrianAgents('),'Pedestrian walking must be updated each frame');
+assert.ok(editor.includes('function createPedestrianCrossingPaths('),'Pedestrian crosswalk routes are missing');
+assert.ok(editor.includes('function createPedestrianCrossingSignal('),'Pedestrian crossing signals are missing');
+assert.ok(editor.includes('function addPedestrianCrosswalkMarkings('),'Visible zebra crossing markings are missing');
+assert.ok(editor.includes('const roadCenter=sampleTrafficPath(road.points,roadProgress,road.length)'),'Crosswalk markings and signal heads must align to the road direction');
+assert.ok(editor.includes('pedestrianCrossingPaths,pedestrianCrossingAgents'),'Crosswalk routes and crossing-agent state must persist');
+assert.ok(pedestrianSim.includes('agent.lastCrossingWindowId!==phase.crossingWindowId'),'A pedestrian must not restart crossing in the same signal window');
+assert.ok(editor.includes('pedestrian_crosswalk_stripe'),'Zebra crossing markings are missing');
+assert.ok(editor.includes('advanceCrossingPedestrianAgents('),'Crossing pedestrians must be signal-controlled');
+assert.ok(editor.includes('pedestrianCrossing===axis'),'Pedestrian crossing lights must follow protected signal phases');
+assert.ok(editor.includes('crossingPedestrians:'),'Crossing pedestrian count must be exposed to status/MCP');
 assert.ok(editor.includes('agent.direction<0?Math.PI:0'),'Pedestrians must face their direction of travel');
 assert.ok(editor.includes('environment-toggle'),'Day/night toggle must be available');
 assert.ok(editor.includes('function applyEnvironmentLighting('),'Day/night lighting function is missing');
