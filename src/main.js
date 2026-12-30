@@ -264,6 +264,46 @@ document.querySelector('#add-tree').onclick=addTree;
 document.querySelector('#add-forest').onclick=addForest;
 document.querySelector('#add-rock').onclick=addRock;
 document.querySelector('#add-road').onclick=addRoad;
+function createTerrainSurfaceTexture(){
+  const size=256,canvas=document.createElement('canvas');
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(size,size);
+  // Deterministic layered noise keeps every terrain visually consistent.
+  const hash=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);};
+  const smooth=t=>t*t*(3-2*t);
+  const noise=(x,y,scale)=>{
+    const gx=x/scale,gy=y/scale,ix=Math.floor(gx),iy=Math.floor(gy);
+    const fx=smooth(gx-ix),fy=smooth(gy-iy);
+    const a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);
+    return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
+  };
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const broad=noise(x,y,48),mid=noise(x,y,17),fine=noise(x,y,5);
+    const dry=noise(x+93,y-41,73);
+    const patch=Math.max(0,(dry-.66)*2.7);
+    const grain=(fine-.5)*28;
+    const i=(y*size+x)*4;
+    image.data[i]=Math.max(0,Math.min(255,65+broad*26+mid*17+grain+patch*27));
+    image.data[i+1]=Math.max(0,Math.min(255,91+broad*45+mid*25+grain-patch*17));
+    image.data[i+2]=Math.max(0,Math.min(255,52+broad*17+mid*12+grain-patch*12));
+    image.data[i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  // Small, sparse stones and dry grass flecks add close-up surface breakup.
+  for(let i=0;i<340;i++){
+    const x=hash(i,7)*size,y=hash(i,19)*size,r=.35+hash(i,31)*1.35;
+    ctx.fillStyle=hash(i,43)>.5?'rgba(190,174,125,.24)':'rgba(25,48,31,.22)';
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.repeat.set(5,5);
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  texture.needsUpdate=true;
+  return texture;
+}
 document.querySelector('#add-terrain').onclick=()=>{
   const size=24,segments=48,geometry=new THREE.PlaneGeometry(size,size,segments,segments);
   const positions=geometry.attributes.position;
@@ -276,7 +316,8 @@ document.querySelector('#add-terrain').onclick=()=>{
     positions.setZ(i,ridge+hills+detail+plateau);
   }
   geometry.computeVertexNormals();
-  const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x568b70,roughness:1,side:THREE.DoubleSide}));
+  const terrainTexture=createTerrainSurfaceTexture();
+  const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0xffffff,map:terrainTexture,bumpMap:terrainTexture,bumpScale:.075,roughness:.96,side:THREE.DoubleSide}));
   terrain.rotation.x=-Math.PI/2;terrain.position.y=-.05;terrain.name='terrain_'+(objects.children.length+1);
   objects.add(terrain);select(terrain);count();status('تم إنشاء تضاريس أولية قابلة للتحرير والتصدير.');
 };
