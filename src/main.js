@@ -31,6 +31,45 @@ const gizmo=new TransformControls(camera,renderer.domElement);scene.add(gizmo.ge
 gizmo.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
 let selected=null;const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
 let sculptDirection=0;const brushRadius=1.8,brushStrength=.28;
+function createAsphaltTexture(){
+  const size=128,canvas=document.createElement('canvas');
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
+  const hash=(x,y)=>{const n=Math.sin(x*91.7+y*173.3)*43758.5453;return n-Math.floor(n);};
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const grain=(hash(x,y)-.5)*34;
+    const broad=(hash(Math.floor(x/12),Math.floor(y/12))-.5)*15;
+    const value=Math.max(0,Math.min(255,54+grain+broad));
+    const i=(y*size+x)*4;
+    image.data[i]=value*.91;image.data[i+1]=value*.94;image.data[i+2]=value;image.data[i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  for(let i=0;i<190;i++){
+    const x=hash(i,4)*size,y=hash(i,8)*size,r=.25+hash(i,12)*.8;
+    const v=hash(i,16)>.5?'rgba(185,185,178,.20)':'rgba(8,10,14,.28)';
+    ctx.fillStyle=v;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  texture.needsUpdate=true;
+  return texture;
+}
+const asphaltTexture=createAsphaltTexture();
+const asphaltMaterial=()=>new THREE.MeshStandardMaterial({
+  color:0xffffff,map:asphaltTexture,bumpMap:asphaltTexture,bumpScale:.025,
+  roughness:.96,side:THREE.DoubleSide
+});
+function addRoadUVs(geometry,segments,repeatLength=6){
+  const uv=[];
+  for(let i=0;i<=segments;i++){
+    const v=(i/segments)*repeatLength;
+    uv.push(0,v,1,v);
+  }
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+}
+
 function resize(){const el=document.querySelector('#viewport'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 new ResizeObserver(resize).observe(document.querySelector('#viewport'));resize();
 const status=t=>document.querySelector('#status').textContent=t;
@@ -111,7 +150,8 @@ function addCurvedRoad(){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
-  const asphalt=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x343a46,roughness:1,side:THREE.DoubleSide}));
+  addRoadUVs(geometry,segments,7);
+  const asphalt=new THREE.Mesh(geometry,asphaltMaterial());
   road.add(asphalt);
   const dashMaterial=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
   for(let i=3;i<segments-2;i+=8){
@@ -226,7 +266,8 @@ function addDistrictRoad(horizontal){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
-  const road=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x303744,roughness:1,side:THREE.DoubleSide}));
+  addRoadUVs(geometry,segments,6);
+  const road=new THREE.Mesh(geometry,asphaltMaterial());
   road.name=horizontal?'district_road_east_west':'district_road_north_south';
   objects.add(road);
 }
@@ -251,7 +292,9 @@ document.querySelector('#add-district').onclick=addDistrict;
 document.querySelector('#add-vehicle').onclick=addVehicle;
 function addRoad(){
   const road=new THREE.Group();road.name='road_'+(objects.children.length+1);
-  const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(3,18),new THREE.MeshStandardMaterial({color:0x343a46,roughness:1,side:THREE.DoubleSide}));
+  const roadGeometry=new THREE.PlaneGeometry(3,18);
+  const roadTexture=asphaltTexture.clone();roadTexture.repeat.set(1,7);
+  const asphalt=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:0xffffff,map:roadTexture,bumpMap:roadTexture,bumpScale:.025,roughness:.96,side:THREE.DoubleSide}));
   asphalt.rotation.x=-Math.PI/2;asphalt.position.y=.035;road.add(asphalt);
   const dashMaterial=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
   for(let z=-7;z<=7;z+=3){
@@ -386,7 +429,8 @@ function finishDrawRoad(){
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
   const road=new THREE.Group();road.name='drawn_road_'+(objects.children.length+1);
-  road.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x303744,roughness:1,side:THREE.DoubleSide})));
+  addRoadUVs(geometry,segments,Math.max(5,segments/12));
+  road.add(new THREE.Mesh(geometry,asphaltMaterial()));
   const dashMat=new THREE.MeshStandardMaterial({color:0xe6d9a4,roughness:1});
   for(let i=4;i<segments-2;i+=10){
     const t=i/segments,p=curve.getPoint(t),tangent=curve.getTangent(t);
