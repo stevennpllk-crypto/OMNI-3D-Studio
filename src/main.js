@@ -11,6 +11,8 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
+<div class="section-title"><b>مكتبة أصول جاهزة</b><span>CC0 · GLB</span></div><div class="tools library-tools">
+<button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button></div>
 <div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
@@ -523,6 +525,39 @@ renderer.domElement.addEventListener('pointermove',e=>{if(sculptDirection&&e.but
 document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
 const input=document.querySelector('#file-input');document.querySelector('#import').onclick=()=>input.click();
 input.onchange=()=>{const f=input.files?.[0];if(!f)return;const url=URL.createObjectURL(f);new GLTFLoader().load(url,g=>{objects.add(g.scene);select(g.scene);count();status('تم استيراد الملف.');URL.revokeObjectURL(url);},undefined,()=>{status('تعذر فتح الملف.');URL.revokeObjectURL(url);});input.value='';};
+
+const libraryAssetFiles={
+  house:{file:'house.glb',name:'cc0_house'},
+  car:{file:'car.glb',name:'cc0_car'},
+  tree:{file:'tree-ipe.glb',name:'cc0_ipe_tree'},
+  road:{file:'road-straight.glb',name:'cc0_road_straight'},
+  light:{file:'street-light.glb',name:'cc0_street_light'},
+  crosswalk:{file:'crosswalk.glb',name:'cc0_crosswalk'}
+};
+document.querySelectorAll('[data-library-asset]').forEach(button=>{
+  button.onclick=()=>{
+    const item=libraryAssetFiles[button.dataset.libraryAsset];
+    if(!item)return;
+    status('جارٍ تحميل الأصل الجاهز: '+item.name+'...');
+    button.disabled=true;
+    new GLTFLoader().load('/assets/cc0-city/'+item.file,gltf=>{
+      const asset=gltf.scene;
+      asset.name=item.name+'_'+(objects.children.length+1);
+      const x=(Math.random()-.5)*10,z=(Math.random()-.5)*10;
+      asset.position.set(x,0,z);asset.updateMatrixWorld(true);
+      const bounds=new THREE.Box3().setFromObject(asset);
+      asset.position.y+=groundHeight(x,z)-bounds.min.y;
+      objects.add(asset);select(asset);count();
+      status('تمت إضافة أصل CC0 جاهز إلى المشهد: '+item.name+'.');
+      button.disabled=false;
+    },undefined,error=>{
+      console.error('OMNI library asset load failed:',error);
+      status('تعذر تحميل الأصل. تحقق من اتصال الإنترنت ثم أعد المحاولة.');
+      button.disabled=false;
+    });
+  };
+});
+
 
 const projectInput=document.querySelector('#project-input');
 document.querySelector('#save-project').onclick=()=>{

@@ -9,3 +9,5 @@
 .world-tools{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:-8px}.world-tools button{min-height:58px}.world-tools button i{color:#72b9ff}
 
 .world-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.world-tools button{min-height:58px}
+
+.library-tools{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-8px}.library-tools button{min-height:58px}.library-tools button i{color:#83c7b0}.library-tools button:disabled{opacity:.45;cursor:wait}
