@@ -12,7 +12,7 @@ root.innerHTML=`
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
 <div class="section-title"><b>مكتبة أصول جاهزة</b><span>CC0 · GLB</span></div><div class="tools library-tools">
-<button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button></div>
+<button data-library-asset="house"><i>⌂</i><span>منزل جاهز</span></button><button data-library-asset="car"><i>🚙</i><span>سيارة</span></button><button data-library-asset="tree"><i>♣</i><span>شجرة جاهزة</span></button><button data-library-asset="road"><i>━</i><span>قطعة طريق</span></button><button data-library-asset="light"><i>☼</i><span>عمود إنارة</span></button><button data-library-asset="crosswalk"><i>▤</i><span>ممر مشاة</span></button><button data-library-asset="shop"><i>⌂</i><span>متجر</span></button><button data-library-asset="restaurant"><i>♨</i><span>مطعم</span></button><button data-library-asset="bench"><i>▰</i><span>مقعد</span></button><button data-library-asset="bin"><i>▤</i><span>سلة مهملات</span></button><button data-library-asset="traffic"><i>🚦</i><span>إشارة مرور</span></button><button data-library-asset="bus"><i>🚌</i><span>حافلة</span></button></div>
 <div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools environment-tools"><button id="add-tree"><i>♣</i><span>شجرة</span></button><button id="add-forest"><i>♧</i><span>غابة</span></button><button id="add-rock"><i>◆</i><span>صخرة</span></button><button id="add-road"><i>━</i><span>طريق مستقيم</span></button></div><div class="tools world-tools"><button id="add-curved-road"><i>∿</i><span>طريق منحني</span></button><button id="add-building"><i>▥</i><span>مبنى</span></button><button id="add-district"><i>▦</i><span>إنشاء حي</span></button><button id="add-city"><i>▤</i><span>مدينة إجرائية</span></button><button id="draw-road"><i>⌁</i><span>رسم طريق</span></button><button id="add-vehicle"><i>🚗</i><span>سيارة</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
@@ -393,6 +393,39 @@ function addProceduralCity(){
       }
     }
   }
+
+  // Raised sidewalks along both sides of each street, sampled against terrain.
+  const sidewalkMaterial=new THREE.MeshStandardMaterial({color:0x858b91,roughness:1});
+  const addSidewalk=(horizontal,line,side)=>{
+    const segments=32,half=.22,offset=roadWidth/2+.24,vertices=[],indices=[];
+    for(let i=0;i<=segments;i++){
+      const along=-roadSpan/2+roadSpan*i/segments;
+      for(const edge of [-half,half]){
+        const cross=line+side*(offset+edge);
+        const x=horizontal?along:cross,z=horizontal?cross:along;
+        vertices.push(x,groundHeight(x,z)+.035,z);
+      }
+      if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geometry.setIndex(indices);geometry.computeVertexNormals();addRoadUVs(geometry,segments,5);
+    const pavement=new THREE.Mesh(geometry,sidewalkMaterial);
+    pavement.name='city_sidewalk';city.add(pavement);
+  };
+  for(const horizontal of [true,false])for(const line of roadLines)for(const side of [-1,1])addSidewalk(horizontal,line,side);
+  // Compact zebra crossings at all four street intersections.
+  const crossingMaterial=new THREE.MeshStandardMaterial({color:0xe7e7e1,roughness:1});
+  for(const x of roadLines)for(const z of roadLines){
+    for(let stripe=-3;stripe<=3;stripe++){
+      const dx=stripe*.27,dz=stripe*.27;
+      const acrossHorizontal=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,roadWidth*.84),crossingMaterial);
+      acrossHorizontal.position.set(x+dx,groundHeight(x+dx,z)+.095,z);city.add(acrossHorizontal);
+      const acrossVertical=new THREE.Mesh(new THREE.BoxGeometry(roadWidth*.84,.025,.13),crossingMaterial);
+      acrossVertical.position.set(x,groundHeight(x,z+dz)+.095,z+dz);city.add(acrossVertical);
+    }
+  }
+
   // Fixed seed makes the same city reproducible; restore the app RNG immediately after generation.
   let seed=0x4f4d4e49;
   const originalRandom=Math.random;
@@ -601,7 +634,13 @@ const libraryAssetFiles={
   tree:{file:'tree-ipe.glb',name:'cc0_ipe_tree'},
   road:{file:'road-straight.glb',name:'cc0_road_straight'},
   light:{file:'street-light.glb',name:'cc0_street_light'},
-  crosswalk:{file:'crosswalk.glb',name:'cc0_crosswalk'}
+  crosswalk:{file:'crosswalk.glb',name:'cc0_crosswalk'},
+  shop:{file:'shop-corner.glb',name:'cc0_corner_shop'},
+  restaurant:{file:'restaurant.glb',name:'cc0_restaurant'},
+  bench:{file:'bench.glb',name:'cc0_park_bench'},
+  bin:{file:'trash-bin.glb',name:'cc0_trash_bin'},
+  traffic:{file:'traffic-light.glb',name:'cc0_traffic_light'},
+  bus:{file:'bus.glb',name:'cc0_bus'}
 };
 document.querySelectorAll('[data-library-asset]').forEach(button=>{
   button.onclick=()=>{
