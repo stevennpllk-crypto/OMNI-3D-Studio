@@ -11,7 +11,7 @@ root.innerHTML=`
 <main><section class="viewport-wrap"><div class="viewport-head"><span class="live-dot"></span><span>مساحة العمل ثلاثية الأبعاد</span><span id="object-count">0 عناصر</span></div><div id="viewport"></div><div class="hint">اسحب بإصبعك للدوران · قرّب بإصبعين</div></section>
 <section class="panel"><div class="section-title"><b>إضافة مجسم</b><span>01 / CREATE</span></div><div class="tools">
 <button data-add="box"><i>▧</i><span>مكعب</span></button><button data-add="sphere"><i>◉</i><span>كرة</span></button><button data-add="cylinder"><i>⬭</i><span>أسطوانة</span></button><button id="import"><i>⇧</i><span>استيراد GLB</span></button></div>
-<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div>
+<div class="tools terrain-tools"><button id="add-terrain"><i>⌁</i><span>إنشاء تضاريس</span></button></div><div class="tools sculpt-tools"><button id="sculpt-up"><i>＋</i><span>رفع الأرض</span></button><button id="sculpt-down"><i>－</i><span>خفض الأرض</span></button></div>
 <div class="section-title"><b>تحرير العنصر</b><span>02 / EDIT</span></div><div class="tools edit-tools">
 <button data-mode="translate" class="active"><i>✥</i><span>تحريك</span></button><button data-mode="rotate"><i>↻</i><span>دوران</span></button><button data-mode="scale"><i>⤢</i><span>حجم</span></button><button id="delete"><i>⌫</i><span>حذف</span></button></div>
 <div class="section-title"><b>العناصر في المشهد</b><span>03 / HIERARCHY</span></div><div id="hierarchy" class="hierarchy"><span class="empty-hierarchy">لا توجد عناصر بعد</span></div><div class="section-title"><b>اللون</b><span>04 / MATERIAL</span></div><div class="colors"><button data-color="#8b7cff" style="--c:#8b7cff"></button><button data-color="#42c7ff" style="--c:#42c7ff"></button><button data-color="#53d6a0" style="--c:#53d6a0"></button><button data-color="#ffb45e" style="--c:#ffb45e"></button><button data-color="#f47b9b" style="--c:#f47b9b"></button><button data-color="#e8edf8" style="--c:#e8edf8"></button></div>
@@ -30,6 +30,7 @@ const objects=new THREE.Group();scene.add(objects);
 const gizmo=new TransformControls(camera,renderer.domElement);scene.add(gizmo.getHelper());
 gizmo.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
 let selected=null;const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+let sculptDirection=0;const brushRadius=1.8,brushStrength=.28;
 function resize(){const el=document.querySelector('#viewport'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 new ResizeObserver(resize).observe(document.querySelector('#viewport'));resize();
 const status=t=>document.querySelector('#status').textContent=t;
@@ -68,7 +69,25 @@ document.querySelector('#add-terrain').onclick=()=>{
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-mode]').forEach(x=>x.classList.remove('active'));b.classList.add('active');gizmo.setMode(b.dataset.mode);});
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{if(!selected?.material){status('حدد مجسماً أولاً.');return;}selected.material.color.set(b.dataset.color);});
 document.querySelector('#delete').onclick=()=>{if(!selected)return;gizmo.detach();objects.remove(selected);selected.geometry?.dispose();selected.material?.dispose();selected=null;count();status('تم حذف العنصر.');};
-renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
+function sculptAt(clientX,clientY){
+  if(!sculptDirection||!selected?.isMesh||!selected.geometry?.attributes?.position)return false;
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointer.set((clientX-rect.left)/rect.width*2-1,-((clientY-rect.top)/rect.height*2-1));
+  raycaster.setFromCamera(pointer,camera);
+  const hit=raycaster.intersectObject(selected,true)[0];if(!hit)return false;
+  const local=selected.worldToLocal(hit.point.clone()),pos=selected.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const dx=pos.getX(i)-local.x,dy=pos.getY(i)-local.y,d=Math.hypot(dx,dy);
+    if(d>=brushRadius)continue;
+    const falloff=1-d/brushRadius;
+    pos.setZ(i,pos.getZ(i)+sculptDirection*brushStrength*falloff*falloff);
+  }
+  pos.needsUpdate=true;selected.geometry.computeVertexNormals();selected.geometry.computeBoundingSphere();return true;
+}
+document.querySelector('#sculpt-up').onclick=()=>{sculptDirection=sculptDirection===1?0:1;gizmo.detach();document.querySelector('#sculpt-up').classList.toggle('active',sculptDirection===1);document.querySelector('#sculpt-down').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لرفع الأرض.':'تم إيقاف النحت.');};
+document.querySelector('#sculpt-down').onclick=()=>{sculptDirection=sculptDirection===-1?0:-1;gizmo.detach();document.querySelector('#sculpt-down').classList.toggle('active',sculptDirection===-1);document.querySelector('#sculpt-up').classList.remove('active');status(sculptDirection?'وضع نحت: المس سطح التضاريس لخفض الأرض.':'تم إيقاف النحت.');};
+renderer.domElement.addEventListener('pointerdown',e=>{if(gizmo.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));raycaster.setFromCamera(pointer,camera);if(sculptDirection&&selected&&sculptAt(e.clientX,e.clientY))return;const hits=raycaster.intersectObjects(objects.children,true);select(hits[0]?.object||null);});
+renderer.domElement.addEventListener('pointermove',e=>{if(sculptDirection&&e.buttons===1&&selected)sculptAt(e.clientX,e.clientY);});
 document.querySelector('#export').onclick=()=>new GLTFExporter().parse(objects,result=>{const blob=new Blob([result],{type:'model/gltf-binary'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='omni-scene.glb';a.click();URL.revokeObjectURL(url);status('تم تصدير المشهد بصيغة GLB.');},e=>status('فشل التصدير: '+e),{binary:true});
 const input=document.querySelector('#file-input');document.querySelector('#import').onclick=()=>input.click();
 input.onchange=()=>{const f=input.files?.[0];if(!f)return;const url=URL.createObjectURL(f);new GLTFLoader().load(url,g=>{objects.add(g.scene);select(g.scene);count();status('تم استيراد الملف.');URL.revokeObjectURL(url);},undefined,()=>{status('تعذر فتح الملف.');URL.revokeObjectURL(url);});input.value='';};
