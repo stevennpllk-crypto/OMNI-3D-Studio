@@ -1055,6 +1055,11 @@ function registerTrafficSystem(city){
     if(!Number.isInteger(agent.crossings))agent.crossings=0;
     if(agent.lastCrossingWindowId===undefined)agent.lastCrossingWindowId=null;
     if(!Number.isInteger(agent.routeChoices))agent.routeChoices=0;
+    if(!Number.isInteger(agent.destinationChoices))agent.destinationChoices=0;
+    if(!Number.isInteger(agent.destinationChanges))agent.destinationChanges=0;
+    if(!Number.isInteger(agent.crowdSlowFrames))agent.crowdSlowFrames=0;
+    if(agent.goalNode===undefined)agent.goalNode=null;
+    if(agent.previousGoalNode===undefined)agent.previousGoalNode=null;
     if(!['walking','waiting'].includes(agent.state))agent.state='walking';
   }
   const vehicles=new Array(state.agents.length),signals=[],walkers=new Array(state.pedestrianAgents.length);
@@ -1136,7 +1141,9 @@ function getPedestrianNetworkStatus(){
     edges:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.edges.length||0),0),
     walkers:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.length,0),
     onCrosswalk:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.filter(agent=>system.state.pedestrianNetwork?.edges[agent.edgeIndex]?.kind==='crossing').length,0),
-    completedCrossings:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crossings||0),0),0)
+    completedCrossings:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crossings||0),0),0),
+    destinationsReached:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.destinationChanges||0),0),0),
+    crowdSlowEvents:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crowdSlowFrames||0),0),0)
   };
 }
 function updateTrafficSystems(deltaSeconds){
