@@ -52,7 +52,7 @@ The remote server uses MCP Streamable HTTP at `/mcp`. It is a separate process m
 1. Install Node.js 20+ and project dependencies, then open the OMNI 3D Studio APK or local editor and keep it open.
 2. In Termux or the same machine, create a private token and export it (never paste it into ChatGPT messages or commit it):
    ```bash
-   export OMNI_MCP_TOKEN="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+   export OMNI_MCP_TOKEN="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
    export OMNI_MCP_HOST=127.0.0.1
    export OMNI_MCP_PORT=8787
    export OMNI_MCP_ALLOWED_HOSTS=localhost,127.0.0.1

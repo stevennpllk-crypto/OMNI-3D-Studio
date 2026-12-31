@@ -39,8 +39,8 @@ function callStudio(action,args={}){
   });
 }
 
-const server=new McpServer({name:'omni-3d-stconst server=createOmniMcpServer(callStudio);
+const server=createOmniMcpServer(callStudio);
 
-dge listening on ws://'+HOST+':'+PORT+'\\n');
+process.stderr.write('OMNI 3D Studio MCP bridge listening on ws://'+HOST+':'+PORT+'\\n');
 const transport=new StdioServerTransport();
 await server.connect(transport);
