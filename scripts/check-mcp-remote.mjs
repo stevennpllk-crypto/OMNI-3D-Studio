@@ -2,6 +2,10 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const token='omni-test-token-'+('x'.repeat(48));
+function parseMcpResponse(text){
+  const dataLine=text.split(/\r?\n/).find(line=>line.startsWith('data:'));
+  return JSON.parse(dataLine?dataLine.slice(5).trim():text);
+}
 const child=spawn(process.execPath,['mcp/remote-server.js'],{
   env:{...process.env,OMNI_MCP_TOKEN:token,OMNI_MCP_HOST:'127.0.0.1',OMNI_MCP_PORT:'0',OMNI_MCP_ALLOWED_HOSTS:'127.0.0.1,localhost',OMNI_MCP_ALLOWED_ORIGINS:'https://chatgpt.com'},
   stdio:['ignore','ignore','pipe']
@@ -34,13 +38,13 @@ try{
   const initialize=await fetch(base+'/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'omni-remote-check',version:'1.0.0'}}})});
   assert.equal(initialize.status,200,'Authorized initialize should succeed');
   const initText=await initialize.text();
-  const initPayload=initText.startsWith('data:')?JSON.parse(initText.split('\n').find(line=>line.startsWith('data:')).slice(5).trim()):JSON.parse(initText);
+  const initPayload=parseMcpResponse(initText);
   assert.equal(initPayload.result?.serverInfo?.name,'omni-3d-studio','Remote endpoint must expose the existing OMNI server identity');
 
   const listed=await fetch(base+'/mcp',{method:'POST',headers:{...headers,'mcp-protocol-version':'2025-03-26'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list',params:{}})});
   assert.equal(listed.status,200,'Authorized tools/list should succeed');
   const listText=await listed.text();
-  const listPayload=listText.startsWith('data:')?JSON.parse(listText.split('\n').find(line=>line.startsWith('data:')).slice(5).trim()):JSON.parse(listText);
+  const listPayload=parseMcpResponse(listText);
   const names=new Set((listPayload.result?.tools||[]).map(tool=>tool.name));
   for(const name of ['studio_status','create_organic_city','pedestrian_network_status','export_glb','delete_selected'])assert.ok(names.has(name),'Remote endpoint must register '+name);
 
