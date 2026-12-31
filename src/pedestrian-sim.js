@@ -19,7 +19,9 @@ export function advancePedestrianAgents(agents,paths,deltaSeconds,enabled=true){
   if(typeof deltaSeconds!=='number'||!Number.isFinite(deltaSeconds)||deltaSeconds<0)throw new RangeError('Delta time must be a non-negative finite number');
   if(!enabled||deltaSeconds===0)return agents;
   const delta=Math.min(deltaSeconds,.1);
-  for(const agent of agents){
+  const crowdFactors=agents.map(agent=>pedestrianCrowdSpeedFactor(agent,agents,network));
+  for(let agentIndex=0;agentIndex<agents.length;agentIndex++){
+    const agent=agents[agentIndex];
     const path=paths[agent.pathIndex];
     if(!path||!Number.isFinite(path.length)||path.length<=0)throw new RangeError('Pedestrian agent references an invalid path');
     if(!Number.isFinite(agent.progress)||agent.progress<0||agent.progress>1||!Number.isFinite(agent.speed)||agent.speed<0||![-1,1].includes(agent.direction)||!Number.isFinite(agent.walkPhase))throw new RangeError('Invalid pedestrian agent state');
@@ -349,7 +351,7 @@ function pedestrianCrowdSpeedFactor(agent,agents,network){
     if(other===agent||other.state!=='walking'||other.edgeIndex!==agent.edgeIndex)continue;
     const separation=Math.abs(agent.progress-other.progress)*edge.length;
     if(agent.direction===other.direction){
-      const gap=(agent.progress-other.progress)*edge.length*agent.direction;
+      const gap=(other.progress-agent.progress)*edge.length*agent.direction;
       if(gap>0&&gap<1.15)factor=Math.min(factor,Math.max(.08,(gap-.2)/.95));
     }else if(separation<1.05){
       factor=Math.min(factor,Math.max(.12,separation/1.05));
@@ -402,7 +404,7 @@ export function advancePedestrianNetworkAgents(agents,network,deltaSeconds,phase
       agent.state='walking';
       if(edge.kind==='crossing')agent.lastCrossingWindowId=phase?.crossingWindowId??null;
     }
-    const crowdFactor=pedestrianCrowdSpeedFactor(agent,agents,network);
+    const crowdFactor=crowdFactors[agentIndex]??1;
     if(crowdFactor<.99)agent.crowdSlowFrames++;
     const speed=agent.speed*crowdFactor;
     const next=agent.progress+agent.direction*speed*delta/edge.length;

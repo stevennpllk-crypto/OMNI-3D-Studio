@@ -193,7 +193,8 @@ const sameEdge=[
 ];
 advancePedestrianNetworkAgents(sameEdge,crowdNetwork,.1,{pedestrianCrossing:null},true);
 assert.ok(sameEdge[0].progress-sameEdge[0].progress===0);
-assert.ok(sameEdge[0].crowdSlowFrames>0||sameEdge[1].crowdSlowFrames>0,'Crowd proximity must trigger speed adjustment');
+assert.ok(sameEdge[0].crowdSlowFrames>0,'The following pedestrian must slow when another pedestrian is ahead');
+assert.ok(sameEdge[0].progress-.2<sameEdge[1].progress-.25,'The following pedestrian must move more slowly than the pedestrian ahead');
 
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
