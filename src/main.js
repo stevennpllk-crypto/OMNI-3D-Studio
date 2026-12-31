@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createOrganicCityLayout } from './procedural-city.js';
+import { createOrganicCityLayout,createOrganicFacadeProfile,organicBuildingTypeForIndex } from './procedural-city.js';
 import { advanceTrafficWithSignals,createTrafficAgents,projectPolylineProgress,sampleTrafficPath,trafficSignalPhase } from './traffic-sim.js';
 import { advanceCrossingPedestrianAgents,advancePedestrianAgents,advancePedestrianNetworkAgents,createCrossingPedestrianAgents,createPedestrianAgents,createPedestrianNetwork,createPedestrianNetworkAgents } from './pedestrian-sim.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -273,6 +273,7 @@ function addBuilding(){
   const building=new THREE.Group();building.name='building_'+(objects.children.length+1);
   const width=2.8+Math.random()*1.2,depth=2.6+Math.random()*1.1;
   const floors=2+Math.floor(Math.random()*2),floorHeight=1.75,height=floors*floorHeight+.35;
+  building.userData.omniBuildingDimensions={width,depth,floors,floorHeight};
   const palette=[0xb9b0a0,0xa7a49b,0xc4b7a4,0x999b98,0xb5a99a];
   const wallMat=new THREE.MeshStandardMaterial({color:palette[Math.floor(Math.random()*palette.length)],roughness:.92});
   const trimMat=new THREE.MeshStandardMaterial({color:0xe0d6c4,roughness:.85});
@@ -354,7 +355,80 @@ function addBuilding(){
   building.position.set(x,groundHeight(x,z),z);
   objects.add(building);setObjectEmissiveEnvironment(building,lightingMode==='night');select(building);count();
   status('تم إنشاء مبنى متعدد الطوابق بواجهات ونوافذ وشرفات وتفاصيل سطح.');
+  return building;
 }
+
+function decorateOrganicBuildingFacade(building,type,index){
+  const dimensions=building.userData.omniBuildingDimensions||{};
+  const width=dimensions.width||3.4,depth=dimensions.depth||2.9;
+  const profile=createOrganicFacadeProfile(type,index,width,depth);
+  const facade=new THREE.Group();
+  facade.name='organic_facade_'+type+'_'+(index+1);
+  facade.userData.omniFacadeType=type;
+  const frameMaterial=new THREE.MeshStandardMaterial({color:0x343943,roughness:.88});
+  const glassMaterial=new THREE.MeshStandardMaterial({color:0x6f9eae,metalness:.12,roughness:.3});
+  const trimMaterial=new THREE.MeshStandardMaterial({color:0xe1d5c1,roughness:.86});
+  const signMaterial=new THREE.MeshStandardMaterial({color:profile.signColor,emissive:profile.signColor,emissiveIntensity:lightingMode==='night'?.11:.018,roughness:.76});
+  const awningMaterial=new THREE.MeshStandardMaterial({color:profile.awningColor,roughness:.88});
+  const accentMaterial=new THREE.MeshStandardMaterial({color:profile.accentColor,roughness:.86});
+  const potMaterial=new THREE.MeshStandardMaterial({color:0x876b51,roughness:1});
+  const foliageMaterial=new THREE.MeshStandardMaterial({color:0x3e8052,roughness:1});
+  const lampMaterial=new THREE.MeshStandardMaterial({color:0xffc77a,emissive:0xffb65c,emissiveIntensity:lightingMode==='night'?.55:.09,roughness:.55});
+  const addPart=(geometry,material,x,y,z,parent=facade)=>{
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  };
+  const frontZ=profile.frontOffset;
+  if(profile.accessory==='planters'){
+    for(const side of [-1,1]){
+      const x=side*Math.min(width*.32,.72);
+      addPart(new THREE.BoxGeometry(.42,.34,.38),potMaterial,x,.18,frontZ+.36);
+      const shrub=addPart(new THREE.ConeGeometry(.24,.5,6),foliageMaterial,x,.57,frontZ+.36);
+      shrub.rotation.y=side*.18;
+      addPart(new THREE.BoxGeometry(.12,.22,.07),lampMaterial,side*.62,1.3,frontZ+.12);
+      addPart(new THREE.BoxGeometry(.18,.045,.1),trimMaterial,side*.62,1.43,frontZ+.12);
+    }
+  }else{
+    for(const side of [-1,1]){
+      const x=side*width*.28;
+      addPart(new THREE.BoxGeometry(.78,.86,.085),frameMaterial,x,.72,frontZ+.065);
+      addPart(new THREE.BoxGeometry(.66,.72,.035),glassMaterial,x,.72,frontZ+.12);
+      addPart(new THREE.BoxGeometry(.8,.07,.12),trimMaterial,x,.27,frontZ+.09);
+    }
+    addPart(new THREE.BoxGeometry(profile.signWidth,.36,.13),frameMaterial,0,1.96,frontZ+.09);
+    addPart(new THREE.BoxGeometry(profile.signWidth-.12,.24,.045),signMaterial,0,1.96,frontZ+.17);
+    addPart(new THREE.BoxGeometry(profile.signWidth-.24,.025,.025),accentMaterial,0,1.79,frontZ+.17);
+    addPart(new THREE.BoxGeometry(profile.awningWidth,.11,profile.awningDepth),awningMaterial,0,1.55,frontZ+profile.awningDepth*.42);
+    const stripes=5,stripeWidth=profile.awningWidth/stripes;
+    for(let stripe=0;stripe<stripes;stripe++){
+      const x=-profile.awningWidth/2+stripeWidth*(stripe+.5);
+      addPart(new THREE.BoxGeometry(stripeWidth-.012,.14,.055),stripe%2===0?accentMaterial:trimMaterial,x,1.47,frontZ+profile.awningDepth*.88);
+    }
+    for(const side of [-1,1]){
+      const bracket=addPart(new THREE.BoxGeometry(.055,.31,.055),frameMaterial,side*(profile.awningWidth/2-.08),1.34,frontZ+.25);
+      bracket.rotation.x=-.16;
+    }
+    if(profile.accessory==='menu-board'){
+      const menu=new THREE.Group();
+      menu.name='restaurant_menu_board';
+      const boardX=width*.39;
+      addPart(new THREE.BoxGeometry(.46,.54,.07),frameMaterial,boardX,.68,frontZ+.58,menu);
+      addPart(new THREE.BoxGeometry(.34,.42,.025),signMaterial,boardX,.68,frontZ+.625,menu);
+      for(let line=0;line<3;line++){
+        addPart(new THREE.BoxGeometry(.22,.025,.018),accentMaterial,boardX,.79-line*.11,frontZ+.645,menu);
+      }
+      for(const side of [-1,1]){
+        const leg=addPart(new THREE.BoxGeometry(.045,.56,.045),frameMaterial,boardX+side*.15,.31,frontZ+.58,menu);
+        leg.rotation.z=side*.12;
+      }
+      facade.add(menu);
+    }
+  }
+  building.userData.omniFacadeType=type;
+  building.add(facade);
+  return facade;
+}
+
 function addVehicle(){
   const car=new THREE.Group();
   car.name='vehicle_car_'+(objects.children.length+1);
@@ -936,7 +1010,7 @@ function createOrganicCityDestinationPoints(trafficPaths,buildingLots){
   const destinations=[];
   for(let index=0;index<buildingLots.length;index++){
     const lot=buildingLots[index];
-    const type=index%6===0?'shop':index%6===3?'restaurant':'home';
+    const type=organicBuildingTypeForIndex(index);
     const x=lot.x+Math.sin(lot.rotation)*2.05,z=lot.z+Math.cos(lot.rotation)*2.05;
     destinations.push({id:'building-destination-'+(index+1),sourceId:'building-'+(index+1),type,
       label:type==='shop'?'متجر':type==='restaurant'?'مطعم':'منزل',
@@ -1333,6 +1407,8 @@ function addOrganicCity(options={}){
       gizmo.detach();objects.remove(building);city.add(building);
       building.position.set(lot.x,groundHeight(lot.x,lot.z),lot.z);
       building.rotation.y=lot.rotation;
+      const buildingType=organicBuildingTypeForIndex(index);
+      decorateOrganicBuildingFacade(building,buildingType,index);
       building.name='organic_building_'+(index+1)+'_'+lot.street;
     });
   }finally{

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createOrganicCityLayout } from '../src/procedural-city.js';
+import { createOrganicCityLayout,createOrganicFacadeProfile,organicBuildingTypeForIndex } from '../src/procedural-city.js';
 
 const options={seed:20261230,density:2,buildingCount:14};
 const first=createOrganicCityLayout(options);
@@ -24,4 +24,27 @@ assert.equal(createOrganicCityLayout({...options,density:3}).roads.length,10);
 assert.throws(()=>createOrganicCityLayout({...options,density:4}),/Road density/);
 assert.throws(()=>createOrganicCityLayout({...options,buildingCount:30}),/Building count/);
 assert.throws(()=>createOrganicCityLayout({...options,seed:-1}),/Seed/);
+
+const expectedTypes=['shop','home','home','restaurant','home','home'];
+assert.deepEqual(Array.from({length:12},(_,index)=>organicBuildingTypeForIndex(index)),[...expectedTypes,...expectedTypes],'Building use must remain deterministic and repeat every six lots');
+assert.throws(()=>organicBuildingTypeForIndex(-1),/Building index/);
+assert.throws(()=>organicBuildingTypeForIndex(1.5),/Building index/);
+const shopFacade=createOrganicFacadeProfile('shop',0,3.2,2.8);
+const restaurantFacade=createOrganicFacadeProfile('restaurant',3,3.8,3.1);
+const homeFacade=createOrganicFacadeProfile('home',1,3.4,2.9);
+assert.equal(shopFacade.accessory,'display');
+assert.equal(restaurantFacade.accessory,'menu-board');
+assert.equal(homeFacade.accessory,'planters');
+assert.ok(shopFacade.signWidth>0&&shopFacade.awningWidth>0,'Shops need a visible sign and canopy');
+assert.ok(restaurantFacade.signWidth>0&&restaurantFacade.awningWidth>0,'Restaurants need a visible sign and canopy');
+assert.equal(homeFacade.signWidth,0,'Homes must not receive commercial signage');
+assert.equal(homeFacade.awningWidth,0,'Homes must not receive a commercial canopy');
+for(const profile of [shopFacade,restaurantFacade,homeFacade]){
+  assert.ok(Number.isFinite(profile.frontOffset)&&profile.frontOffset>0,'Facade offsets must be finite and in front of the building');
+  assert.ok(profile.signWidth<=2.3&&profile.awningWidth<=2.55,'Facade dimensions must stay inside the mobile-safe geometry budget');
+}
+assert.notEqual(createOrganicFacadeProfile('shop',0).awningColor,createOrganicFacadeProfile('shop',6).awningColor,'Repeated shop types should vary deterministically');
+assert.throws(()=>createOrganicFacadeProfile('office',0),/Building facade type/);
+assert.throws(()=>createOrganicFacadeProfile('shop',-1),/Building facade index/);
+console.log('Organic facade checks passed; building use, storefront variants and facade bounds verified.');
 console.log('Organic city layout checks passed; deterministic roads, lot placement and input bounds verified.');

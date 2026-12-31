@@ -3,6 +3,52 @@ function createRandom(seed){
   let state=seed>>>0;
   return ()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
 }
+
+const ORGANIC_FACADE_PALETTES={
+  shop:[
+    {signColor:0x244d66,awningColor:0x5f91a7,accentColor:0xe7c781},
+    {signColor:0x704a31,awningColor:0xb67a4e,accentColor:0xf0d8ad},
+    {signColor:0x365845,awningColor:0x73916d,accentColor:0xe9d7a6}
+  ],
+  restaurant:[
+    {signColor:0x4b3029,awningColor:0x9b5948,accentColor:0xf0d5ad},
+    {signColor:0x384d43,awningColor:0x6f8771,accentColor:0xe6c993},
+    {signColor:0x4d3a5b,awningColor:0x8b718f,accentColor:0xf1d8b9}
+  ],
+  home:[
+    {signColor:0x6b777f,awningColor:0x8c999b,accentColor:0xd9c9a8},
+    {signColor:0x665d51,awningColor:0x928575,accentColor:0xe0d0b7},
+    {signColor:0x4d675e,awningColor:0x789188,accentColor:0xd9d8bd}
+  ]
+};
+
+export function organicBuildingTypeForIndex(index){
+  if(!Number.isInteger(index)||index<0)throw new RangeError('Building index must be a non-negative integer');
+  return index%6===0?'shop':index%6===3?'restaurant':'home';
+}
+
+export function createOrganicFacadeProfile(type,index=0,width=3.4,depth=2.9){
+  const palettes=ORGANIC_FACADE_PALETTES[type];
+  if(!palettes)throw new RangeError('Building facade type must be shop, restaurant or home');
+  if(!Number.isInteger(index)||index<0)throw new RangeError('Building facade index must be a non-negative integer');
+  const variantIndex=Math.floor(index/3)%palettes.length;
+  const palette=palettes[variantIndex];
+  const safeWidth=Number.isFinite(width)?Math.max(2.2,Math.min(5.5,width)):3.4;
+  const safeDepth=Number.isFinite(depth)?Math.max(2.2,Math.min(5.5,depth)):2.9;
+  const storefront=type!=='home';
+  return {
+    type,variantIndex,
+    signColor:palette.signColor,
+    awningColor:palette.awningColor,
+    accentColor:palette.accentColor,
+    signWidth:storefront?Math.min(safeWidth*.68,2.3):0,
+    awningWidth:storefront?Math.min(safeWidth*.76,2.55):0,
+    awningDepth:storefront?Math.min(safeDepth*.25,.72):0,
+    frontOffset:safeDepth/2+.12,
+    accessory:type==='restaurant'?'menu-board':type==='shop'?'display':'planters'
+  };
+}
+
 function samplePolyline(points,t){
   const scaled=Math.max(0,Math.min(.999999,t))*(points.length-1);
   const index=Math.floor(scaled),mix=scaled-index;
