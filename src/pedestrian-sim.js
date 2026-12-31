@@ -151,8 +151,12 @@ export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={
   if(sidewalkPaths.length===0)throw new TypeError('At least one sidewalk path is required');
   const connectionDistance=options.connectionDistance??2.8;
   const crossingSnapDistance=options.crossingSnapDistance??.9;
+  const destinationSnapDistance=options.destinationSnapDistance??2.4;
+  const destinationPoints=options.destinationPoints??[];
   if(!Number.isFinite(connectionDistance)||connectionDistance<.5||connectionDistance>5)throw new RangeError('Pedestrian connection distance must be between 0.5 and 5');
   if(!Number.isFinite(crossingSnapDistance)||crossingSnapDistance<.1||crossingSnapDistance>2)throw new RangeError('Crosswalk snap distance must be between 0.1 and 2');
+  if(!Number.isFinite(destinationSnapDistance)||destinationSnapDistance<.25||destinationSnapDistance>5)throw new RangeError('Destination snap distance must be between 0.25 and 5');
+  if(!Array.isArray(destinationPoints))throw new TypeError('Pedestrian destination points must be an array');
   const paths=[
     ...sidewalkPaths.map(path=>({...path,kind:'sidewalk'})),
     ...crossingPaths.map(path=>({...path,kind:'crossing'}))
@@ -213,6 +217,25 @@ export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={
     }
   }
 
+  const destinations=[];
+  for(const destination of destinationPoints){
+    if(!destination||typeof destination.id!=='string'||!destination.id.trim()||
+      !['shop','restaurant','home','bus_stop','park'].includes(destination.type)||
+      !Number.isFinite(destination.x)||!Number.isFinite(destination.z))throw new RangeError('Pedestrian destinations require an id, supported type and finite coordinates');
+    if(destinations.some(item=>item.id===destination.id))throw new RangeError('Pedestrian destination IDs must be unique');
+    let nearest=null;
+    for(let pathIndex=0;pathIndex<sidewalkPaths.length;pathIndex++){
+      const projected=pedestrianProjectPoint(sidewalkPaths[pathIndex].points,destination);
+      if(!nearest||projected.distance<nearest.distance)nearest={pathIndex,...projected};
+    }
+    if(!nearest||nearest.distance>destinationSnapDistance)continue;
+    const nodeId=addMark(nearest.pathIndex,nearest.progress);
+    const visitSeconds=destination.visitSeconds??(destination.type==='restaurant'?5.5:destination.type==='shop'?3.8:destination.type==='bus_stop'?2.2:2.8);
+    if(!Number.isFinite(visitSeconds)||visitSeconds<.5||visitSeconds>45)throw new RangeError('Destination visit duration must be between 0.5 and 45 seconds');
+    destinations.push({id:destination.id,type:destination.type,label:String(destination.label||destination.type).slice(0,48),
+      nodeId,x:nearest.point.x,y:nearest.point.y,z:nearest.point.z,visitSeconds,sourceId:destination.sourceId||null});
+  }
+
   const edges=[];
   for(let pathIndex=0;pathIndex<paths.length;pathIndex++){
     const source=paths[pathIndex],ordered=marks[pathIndex].slice().sort((a,b)=>a.progress-b.progress);
@@ -239,7 +262,7 @@ export function createPedestrianNetwork(sidewalkPaths,crossingPaths=[],options={
     adjacency[edge.fromNode]?.push(index);
     adjacency[edge.toNode]?.push(index);
   });
-  return {version:1,nodes,edges,adjacency,sourcePathCount:paths.length,sidewalkCount:sidewalkPaths.length,crosswalkCount:crossingPaths.length};
+  return {version:2,nodes,edges,adjacency,destinations,sourcePathCount:paths.length,sidewalkCount:sidewalkPaths.length,crosswalkCount:crossingPaths.length};
 }
 
 function pedestrianNetworkDistances(network,startNode){
@@ -288,16 +311,44 @@ export function findPedestrianNetworkRoute(network,startNode,targetNode){
 function choosePedestrianDestination(network,startNode,agent){
   const result=pedestrianNetworkDistances(network,startNode);
   if(!result)return null;
-  let candidates=[...result.distances.entries()]
+  const destinations=Array.isArray(network.destinations)?network.destinations:[];
+  if(destinations.length){
+    let candidates=destinations
+      .filter(destination=>destination.nodeId!==startNode&&destination.id!==agent.previousDestinationId&&result.distances.has(destination.nodeId))
+      .map(destination=>({destination,distance:result.distances.get(destination.nodeId)}))
+      .sort((a,b)=>{
+        const preferenceA=a.destination.type===agent.preferenceType?0:1;
+        const preferenceB=b.destination.type===agent.preferenceType?0:1;
+        return preferenceA-preferenceB||a.distance-b.distance||a.destination.id.localeCompare(b.destination.id);
+      });
+    if(!candidates.length)candidates=destinations
+      .filter(destination=>destination.nodeId!==startNode&&result.distances.has(destination.nodeId))
+      .map(destination=>({destination,distance:result.distances.get(destination.nodeId)}))
+      .sort((a,b)=>a.distance-b.distance||a.destination.id.localeCompare(b.destination.id));
+    if(candidates.length){
+      const pool=candidates.slice(0,Math.min(4,candidates.length));
+      const chosen=pool[agent.destinationChoices%pool.length];
+      agent.destinationChoices++;
+      return {nodeId:chosen.destination.nodeId,id:chosen.destination.id,type:chosen.destination.type,visitSeconds:chosen.destination.visitSeconds};
+    }
+  }
+  const candidates=[...result.distances.entries()]
     .filter(([node,distance])=>node!==startNode&&distance>=3.2&&node!==agent.previousGoalNode)
     .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-  if(!candidates.length)candidates=[...result.distances.entries()].filter(([node])=>node!==startNode)
+  const fallback=candidates.length?candidates:[...result.distances.entries()].filter(([node])=>node!==startNode)
     .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-  if(!candidates.length)return null;
-  const pool=candidates.slice(0,Math.min(4,candidates.length));
+  if(!fallback.length)return null;
+  const pool=fallback.slice(0,Math.min(4,fallback.length));
   const chosen=pool[agent.destinationChoices%pool.length];
   agent.destinationChoices++;
-  return chosen[0];
+  return {nodeId:chosen[0],id:null,type:'roaming',visitSeconds:0};
+}
+function assignPedestrianDestination(agent,network,startNode){
+  const destination=choosePedestrianDestination(network,startNode,agent);
+  if(!destination){agent.goalNode=null;agent.destinationId=null;agent.destinationType='roaming';agent.visitDuration=0;return false;}
+  agent.goalNode=destination.nodeId;agent.destinationId=destination.id;
+  agent.destinationType=destination.type;agent.visitDuration=destination.visitSeconds;
+  return true;
 }
 function pedestrianNextNode(edge,nodeId){
   return edge.fromNode===nodeId?edge.toNode:edge.fromNode;
@@ -315,11 +366,7 @@ function pedestrianEdgeCrowdPenalty(agent,agents,edgeIndex,edge){
   return penalty;
 }
 function choosePedestrianNetworkEdge(agent,network,nodeId,phase,agents){
-  if(!agent.goalNode)agent.goalNode=choosePedestrianDestination(network,nodeId,agent);
-  if(agent.goalNode===nodeId){
-    agent.previousGoalNode=agent.goalNode;
-    agent.goalNode=choosePedestrianDestination(network,nodeId,agent);
-  }
+  if(!agent.goalNode)assignPedestrianDestination(agent,network,nodeId);
   const connected=network.adjacency?.[nodeId]||[];
   const candidates=[];
   for(const edgeIndex of connected){
@@ -367,12 +414,14 @@ export function createPedestrianNetworkAgents(network,options={}){
   if(!starts.length)throw new RangeError('Pedestrian network has no usable sidewalk edges');
   return Array.from({length:count},(_,index)=>{
     const start=starts[index%starts.length],direction=index%2===0?1:-1;
+    const preferences=['shop','restaurant','bus_stop','home','park'];
     const agent={edgeIndex:start.index,progress:.18+((index*.17)% .58),direction,speed:baseSpeed+(index%3)*.08,
-      walkPhase:(index*1.31)%(Math.PI*2),state:'walking',nodeId:null,previousEdgeIndex:null,
-      routeChoices:0,destinationChoices:0,destinationChanges:0,crowdSlowFrames:0,crossings:0,
-      lastCrossingWindowId:null,goalNode:null,previousGoalNode:null};
+      walkPhase:(index*1.31)%(Math.PI*2),state:'walking',activityState:'walking',nodeId:null,previousEdgeIndex:null,
+      routeChoices:0,destinationChoices:0,destinationChanges:0,completedVisits:0,visitRemaining:0,visitDuration:0,
+      crowdSlowFrames:0,crossings:0,lastCrossingWindowId:null,goalNode:null,previousGoalNode:null,
+      destinationId:null,destinationType:'roaming',previousDestinationId:null,preferenceType:preferences[index%preferences.length]};
     const startNode=direction>0?start.edge.toNode:start.edge.fromNode;
-    agent.goalNode=choosePedestrianDestination(network,startNode,agent);
+    assignPedestrianDestination(agent,network,startNode);
     return agent;
   });
 }
@@ -394,6 +443,17 @@ export function advancePedestrianNetworkAgents(agents,network,deltaSeconds,phase
     if(!Number.isInteger(agent.crowdSlowFrames))agent.crowdSlowFrames=0;
     if(agent.lastCrossingWindowId===undefined)agent.lastCrossingWindowId=null;
     let edge=network.edges[agent.edgeIndex];
+    if(agent.state==='waiting'&&agent.activityState==='visiting'){
+      agent.visitRemaining=Math.max(0,(agent.visitRemaining||0)-delta);
+      agent.walkPhase=(agent.walkPhase+delta*.18)%(Math.PI*2);
+      if(agent.visitRemaining>0)continue;
+      agent.completedVisits=(agent.completedVisits||0)+1;
+      agent.previousDestinationId=agent.destinationId;
+      agent.previousGoalNode=agent.goalNode;
+      assignPedestrianDestination(agent,network,agent.nodeId);
+      agent.activityState='walking';
+      agent.state='walking';
+    }
     if(agent.state==='waiting'){
       const nextIndex=choosePedestrianNetworkEdge(agent,network,agent.nodeId,phase,agents);
       if(nextIndex===null){agent.walkPhase=(agent.walkPhase+delta*.7)%(Math.PI*2);continue;}
@@ -415,9 +475,14 @@ export function advancePedestrianNetworkAgents(agents,network,deltaSeconds,phase
     agent.progress=reachedProgress;
     if(edge.kind==='crossing')agent.crossings=(agent.crossings||0)+1;
     if(reachedNode===agent.goalNode){
-      agent.previousGoalNode=agent.goalNode;
-      agent.goalNode=choosePedestrianDestination(network,reachedNode,agent);
       agent.destinationChanges++;
+      if(agent.destinationId){
+        agent.state='waiting';agent.activityState='visiting';agent.nodeId=reachedNode;
+        agent.visitRemaining=agent.visitDuration||2.8;
+        continue;
+      }
+      agent.previousGoalNode=agent.goalNode;
+      assignPedestrianDestination(agent,network,reachedNode);
     }
     const nextIndex=choosePedestrianNetworkEdge(agent,network,reachedNode,phase,agents);
     if(nextIndex===null){

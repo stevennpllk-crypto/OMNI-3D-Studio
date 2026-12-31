@@ -932,6 +932,44 @@ function createSidewalkPedestrianPaths(trafficPaths){
   }
   return paths;
 }
+function createOrganicCityDestinationPoints(trafficPaths,buildingLots){
+  const destinations=[];
+  for(let index=0;index<buildingLots.length;index++){
+    const lot=buildingLots[index];
+    const type=index%6===0?'shop':index%6===3?'restaurant':'home';
+    const x=lot.x+Math.sin(lot.rotation)*2.05,z=lot.z+Math.cos(lot.rotation)*2.05;
+    destinations.push({id:'building-destination-'+(index+1),sourceId:'building-'+(index+1),type,
+      label:type==='shop'?'متجر':type==='restaurant'?'مطعم':'منزل',
+      x,z,visitSeconds:type==='shop'?3.8:type==='restaurant'?5.5:2.6});
+  }
+  let stopIndex=0;
+  for(const road of trafficPaths.filter(path=>path.kind==='main')){
+    for(const progress of [.3,.72]){
+      const point=sampleTrafficPath(road.points,progress,road.length);
+      const side=stopIndex%2===0?1:-1,offset=road.width/2+.24;
+      const x=point.x-point.tangent.z*side*offset,z=point.z+point.tangent.x*side*offset;
+      destinations.push({id:'bus-stop-'+(++stopIndex),type:'bus_stop',label:'محطة حافلات',x,z,visitSeconds:2.2});
+    }
+  }
+  return destinations;
+}
+function createPedestrianDestinationMarker(destination,index){
+  const marker=new THREE.Group();marker.name='pedestrian_destination_'+destination.type+'_'+(index+1);
+  marker.userData.omniPedestrianDestination={id:destination.id,type:destination.type};
+  const palette={shop:0x7b8df5,restaurant:0xe49a51,bus_stop:0x54b7c5,park:0x64b77d};
+  const color=palette[destination.type]||0x969eae;
+  const poleMaterial=new THREE.MeshStandardMaterial({color:0x424b58,metalness:.38,roughness:.72});
+  const signMaterial=new THREE.MeshStandardMaterial({color,roughness:.62,metalness:.08,emissive:color,emissiveIntensity:.08});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,1.12,6),poleMaterial);pole.position.y=.56;marker.add(pole);
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(destination.type==='bus_stop'?.48:.58,.34,.09),signMaterial);
+  sign.position.set(0,1.17,0);marker.add(sign);
+  if(destination.type==='shop'||destination.type==='restaurant'){
+    const awning=new THREE.Mesh(new THREE.BoxGeometry(.72,.075,.34),signMaterial);
+    awning.position.set(0,1.38,.12);marker.add(awning);
+  }
+  marker.position.set(destination.x,groundHeight(destination.x,destination.z),destination.z);
+  return marker;
+}
 function createPedestrianCrossingPaths(trafficPaths,junction){
   return trafficPaths.filter(road=>road.kind==='main').map(road=>{
     const centerProgress=projectPolylineProgress(road.points,junction,road.length);
@@ -1060,6 +1098,13 @@ function registerTrafficSystem(city){
     if(!Number.isInteger(agent.crowdSlowFrames))agent.crowdSlowFrames=0;
     if(agent.goalNode===undefined)agent.goalNode=null;
     if(agent.previousGoalNode===undefined)agent.previousGoalNode=null;
+    if(!['walking','visiting'].includes(agent.activityState))agent.activityState='walking';
+    if(!Number.isFinite(agent.visitRemaining))agent.visitRemaining=0;
+    if(!Number.isFinite(agent.visitDuration))agent.visitDuration=0;
+    if(!Number.isInteger(agent.completedVisits))agent.completedVisits=0;
+    if(agent.destinationId===undefined)agent.destinationId=null;
+    if(agent.destinationType===undefined)agent.destinationType='roaming';
+    if(agent.previousDestinationId===undefined)agent.previousDestinationId=null;
     if(!['walking','waiting'].includes(agent.state))agent.state='walking';
   }
   const vehicles=new Array(state.agents.length),signals=[],walkers=new Array(state.pedestrianAgents.length);
@@ -1142,7 +1187,10 @@ function getPedestrianNetworkStatus(){
     walkers:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.length,0),
     onCrosswalk:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.filter(agent=>system.state.pedestrianNetwork?.edges[agent.edgeIndex]?.kind==='crossing').length,0),
     completedCrossings:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crossings||0),0),0),
+    destinations:trafficSystems.reduce((sum,system)=>sum+(system.state.pedestrianNetwork?.destinations?.length||0),0),
+    visiting:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.filter(agent=>agent.activityState==='visiting').length,0),
     destinationsReached:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.destinationChanges||0),0),0),
+    completedVisits:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.completedVisits||0),0),0),
     crowdSlowEvents:trafficSystems.reduce((sum,system)=>sum+system.state.pedestrianNetworkAgents.reduce((total,agent)=>total+(agent.crowdSlowFrames||0),0),0)
   };
 }
@@ -1183,7 +1231,7 @@ function updateTrafficSystems(deltaSeconds){
         if(!walker||!edge)continue;
         const point=sampleTrafficPath(edge.points,agent.progress,edge.length);
         walker.position.set(point.x,point.y-.06,point.z);walker.rotation.y=point.yaw+(agent.direction<0?Math.PI:0);
-        const swing=Math.sin(agent.walkPhase)*.48*agent.direction,parts=system.networkParts[i];
+        const swing=agent.activityState==='visiting'?0:Math.sin(agent.walkPhase)*.48*agent.direction,parts=system.networkParts[i];
         if(parts?.leftLeg)parts.leftLeg.rotation.x=swing;
         if(parts?.rightLeg)parts.rightLeg.rotation.x=-swing;
         if(parts?.leftArm)parts.leftArm.rotation.x=-swing*.72;
@@ -1302,7 +1350,9 @@ function addOrganicCity(options={}){
   const junction=prepareTrafficPaths(trafficPaths);
   const pedestrianCrossingPaths=createPedestrianCrossingPaths(trafficPaths,junction);
   const pedestrianCrossingAgents=[];
-  const pedestrianNetwork=createPedestrianNetwork(pedestrianPaths,pedestrianCrossingPaths);
+  const destinationPoints=createOrganicCityDestinationPoints(trafficPaths,layout.buildingLots);
+  const pedestrianNetwork=createPedestrianNetwork(pedestrianPaths,pedestrianCrossingPaths,{destinationPoints});
+  pedestrianNetwork.destinations.forEach((destination,index)=>{if(destination.type!=='home')city.add(createPedestrianDestinationMarker(destination,index));});
   const pedestrianNetworkAgents=createPedestrianNetworkAgents(pedestrianNetwork,{count:4});
   pedestrianNetworkAgents.forEach((agent,index)=>city.add(createPedestrian(index,'network')));
   const crosswalkMaterial=new THREE.MeshStandardMaterial({color:0xf2f3ed,roughness:.9});
@@ -1341,10 +1391,10 @@ function addOrganicCity(options={}){
   ];
   signalOffsets.forEach((offset,index)=>city.add(createTrafficSignal(offset.axis,junction.x+offset.x,junction.z+offset.z,index)));
   city.userData={generator:'omni-organic-city',seed,density,buildingCount:layout.buildingLots.length,roadCount:layout.roads.length,
-    omniTraffic:{version:2,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}};
+    omniTraffic:{version:3,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}};
   objects.add(city);setObjectEmissiveEnvironment(city,lightingMode==='night');registerTrafficSystem(city);select(city);count();updateTrafficUi();
   status('مدينة عضوية جاهزة: '+layout.roads.length+' طرق، '+layout.buildingLots.length+' مبنى، وبذرة '+seed+'.');
-  return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,scene:omniSceneSummary()};
+  return {created:city.name,seed,density,roads:layout.roads.length,buildings:layout.buildingLots.length,pedestrianDestinations:pedestrianNetwork.destinations.length,scene:omniSceneSummary()};
 }
 
 function omniSceneSummary(){

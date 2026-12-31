@@ -170,6 +170,36 @@ assert.throws(()=>createPedestrianNetwork([],[]),/At least one sidewalk/);
 assert.throws(()=>createPedestrianNetworkAgents({edges:[]}),/edges is required/);
 assert.throws(()=>advancePedestrianNetworkAgents(networkAgents,pedestrianNetwork,-1,{}),/Delta time/);
 
+
+const activityNetwork=createPedestrianNetwork([
+  {id:'activity-sidewalk',roadId:'residential',roadKind:'local',side:1,points:[{x:0,y:0,z:0},{x:10,y:0,z:0}]}
+],[],{destinationSnapDistance:.6,destinationPoints:[
+  {id:'shop-front',type:'shop',label:'Shop',x:3,z:.2,visitSeconds:.5},
+  {id:'cafe-front',type:'restaurant',label:'Cafe',x:7,z:.2,visitSeconds:.5}
+]});
+assert.equal(activityNetwork.destinations.length,2,'City activity points must snap to walkable sidewalk nodes');
+assert.ok(activityNetwork.destinations.every(item=>activityNetwork.adjacency[item.nodeId]),'Every activity point must attach to the pedestrian graph');
+const shopDestination=activityNetwork.destinations.find(item=>item.id==='shop-front');
+const activityWalker=createPedestrianNetworkAgents(activityNetwork,{count:1,baseSpeed:1.2})[0];
+const shopEdgeIndex=activityNetwork.edges.findIndex(edge=>edge.toNode===shopDestination.nodeId);
+assert.ok(shopEdgeIndex>=0,'Shop destination must split the sidewalk into a usable route edge');
+activityWalker.edgeIndex=shopEdgeIndex;activityWalker.progress=.99;activityWalker.direction=1;
+activityWalker.goalNode=shopDestination.nodeId;activityWalker.destinationId=shopDestination.id;
+activityWalker.destinationType=shopDestination.type;activityWalker.visitDuration=shopDestination.visitSeconds;
+activityWalker.activityState='walking';activityWalker.state='walking';
+advancePedestrianNetworkAgents([activityWalker],activityNetwork,.1,{pedestrianCrossing:null},true);
+assert.equal(activityWalker.activityState,'visiting','A pedestrian must enter a short visit state on reaching a shop');
+assert.equal(activityWalker.destinationId,'shop-front');
+assert.ok(activityWalker.visitRemaining>0&&activityWalker.state==='waiting','A visitor must stay at the destination instead of immediately walking away');
+const visitHold=activityWalker.visitRemaining;
+advancePedestrianNetworkAgents([activityWalker],activityNetwork,.1,{pedestrianCrossing:null},true);
+assert.ok(activityWalker.visitRemaining<visitHold,'Visit time must count down using simulation delta');
+for(let frame=0;frame<6;frame++)advancePedestrianNetworkAgents([activityWalker],activityNetwork,.1,{pedestrianCrossing:null},true);
+assert.equal(activityWalker.completedVisits,1,'Completed visits must be counted');
+assert.equal(activityWalker.destinationId,'cafe-front','After a visit, the pedestrian must choose a different destination');
+assert.equal(activityWalker.activityState,'walking','The pedestrian must resume walking after the visit');
+assert.throws(()=>createPedestrianNetwork([{points:[{x:0,z:0},{x:1,z:0}]}],[],{destinationPoints:[{id:'bad',type:'unknown',x:0,z:0}]}),/supported type/);
+
 const crowdNetwork={
   nodes:[{id:'A'},{id:'B'},{id:'C'},{id:'D'},{id:'E'}],
   edges:[
@@ -203,7 +233,7 @@ assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be avail
 assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
 assert.ok(editor.includes('registerSceneTrafficSystems();'),'Saved traffic systems must be restored with projects');
 assert.ok(editor.includes('trafficClock.getDelta()'),'Traffic updates must use frame delta time');
-assert.ok(editor.includes('omniTraffic:{version:2,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}'),'Traffic, sidewalk and crossing state must be saved with the city');
+assert.ok(editor.includes('omniTraffic:{version:3,enabled:trafficEnabled,paths:trafficPaths,agents,signalElapsed:0,pedestrianPaths,pedestrianAgents,pedestrianCrossingPaths,pedestrianCrossingAgents,pedestrianNetwork,pedestrianNetworkAgents}'),'Traffic, sidewalk and crossing state must be saved with the city');
 assert.ok(editor.includes('advanceTrafficWithSignals('),'Signal-aware traffic movement must be active');
 assert.ok(editor.includes('projectPolylineProgress('),'Signal stop-line positions must be projected onto roads');
 assert.ok(editor.includes('traffic_stop_line'),'Visible stop-line markings must be generated');
@@ -214,6 +244,11 @@ assert.ok(editor.includes('advancePedestrianNetworkAgents('),'Network pedestrian
 assert.ok(pedestrianSim.includes('findPedestrianNetworkRoute('),'Pedestrians must plan paths to explicit destination nodes');
 assert.ok(pedestrianSim.includes('pedestrianCrowdSpeedFactor('),'Pedestrian speed must react to nearby walkers');
 assert.ok(pedestrianSim.includes('crowdSlowFrames'),'Crowd slowdowns must be recorded in agent state');
+assert.ok(editor.includes('createOrganicCityDestinationPoints('),'Generated city must create pedestrian activity destinations');
+assert.ok(editor.includes('createPedestrianDestinationMarker('),'Public destinations must have lightweight visible signs');
+assert.ok(editor.includes('activityState===\'visiting\''),'Visitors must use an idle animation at destinations');
+assert.ok(editor.includes('omniTraffic:{version:3'),'Activity state must be saved with the city');
+assert.ok(pedestrianSim.includes('visitRemaining'),'Pedestrian visits must persist a remaining visit duration');
 assert.ok(editor.includes('pedestrianNetwork,pedestrianNetworkAgents'),'Pedestrian route graphs and agent state must persist with projects');
 assert.ok(editor.includes("case 'pedestrian_network_status'"),'Pedestrian network status must be exposed to MCP');
 assert.ok(server.includes("'pedestrian_network_status'"),'Pedestrian network MCP tool is missing');
