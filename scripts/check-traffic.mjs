@@ -227,7 +227,7 @@ assert.ok(sameEdge[0].crowdSlowFrames>0,'The following pedestrian must slow when
 assert.ok(sameEdge[0].progress-.2<sameEdge[1].progress-.25,'The following pedestrian must move more slowly than the pedestrian ahead');
 
 const editor=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-const server=readFileSync(new URL('../mcp/server.js',import.meta.url),'utf8');
+const server=readFileSync(new URL('../mcp/tools.js',import.meta.url),'utf8');
 const pedestrianSim=readFileSync(new URL('../src/pedestrian-sim.js',import.meta.url),'utf8');
 assert.ok(editor.includes("id=\"traffic-toggle\""),'Traffic toggle must be available in the editor');
 assert.ok(editor.includes('function createTrafficVehicle('),'Traffic vehicle model is not wired');
