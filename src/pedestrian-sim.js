@@ -19,9 +19,7 @@ export function advancePedestrianAgents(agents,paths,deltaSeconds,enabled=true){
   if(typeof deltaSeconds!=='number'||!Number.isFinite(deltaSeconds)||deltaSeconds<0)throw new RangeError('Delta time must be a non-negative finite number');
   if(!enabled||deltaSeconds===0)return agents;
   const delta=Math.min(deltaSeconds,.1);
-  const crowdFactors=agents.map(agent=>pedestrianCrowdSpeedFactor(agent,agents,network));
-  for(let agentIndex=0;agentIndex<agents.length;agentIndex++){
-    const agent=agents[agentIndex];
+  for(const agent of agents){
     const path=paths[agent.pathIndex];
     if(!path||!Number.isFinite(path.length)||path.length<=0)throw new RangeError('Pedestrian agent references an invalid path');
     if(!Number.isFinite(agent.progress)||agent.progress<0||agent.progress>1||!Number.isFinite(agent.speed)||agent.speed<0||![-1,1].includes(agent.direction)||!Number.isFinite(agent.walkPhase))throw new RangeError('Invalid pedestrian agent state');
@@ -384,7 +382,9 @@ export function advancePedestrianNetworkAgents(agents,network,deltaSeconds,phase
   if(typeof deltaSeconds!=='number'||!Number.isFinite(deltaSeconds)||deltaSeconds<0)throw new RangeError('Delta time must be a non-negative finite number');
   if(!enabled||deltaSeconds===0)return agents;
   const delta=Math.min(deltaSeconds,.1);
-  for(const agent of agents){
+  const crowdFactors=agents.map(agent=>pedestrianCrowdSpeedFactor(agent,agents,network));
+  for(let agentIndex=0;agentIndex<agents.length;agentIndex++){
+    const agent=agents[agentIndex];
     if(!Number.isInteger(agent.edgeIndex)||!network.edges[agent.edgeIndex]||![-1,1].includes(agent.direction)||
       !Number.isFinite(agent.progress)||agent.progress<0||agent.progress>1||!Number.isFinite(agent.speed)||agent.speed<0||
       !Number.isFinite(agent.walkPhase)||!['walking','waiting'].includes(agent.state))throw new RangeError('Invalid pedestrian network agent state');
