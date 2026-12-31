@@ -1,6 +1,6 @@
 # OMNI 3D Studio — MCP connection
 
-OMNI exposes a local Model Context Protocol (MCP) server so a compatible AI client can inspect and edit the scene currently open in the Studio.
+OMNI exposes the same scene tools through two MCP transports: local stdio for desktop clients, and authenticated Streamable HTTP for remote clients such as ChatGPT custom MCP connections on supported workspaces. Both transports control the Studio through a loopback-only WebSocket bridge.
 
 ## Requirements
 - Node.js 20 or newer.
@@ -43,3 +43,28 @@ Use the absolute path to this repository on your device. Start the editor separa
 Organic cities include a lightweight traffic simulation: cars approach marked stop lines, brake and wait during red or yellow, accelerate on green, and maintain a minimum following distance. Four low-poly pedestrians follow a connected sidewalk graph spanning main and local streets. The graph joins near-perpendicular sidewalk junctions with short connectors and attaches marked zebra crossings only to their matching sidewalks. Generated blocks expose simple shop, restaurant and home destinations, with bus stops distributed along the main streets. Destination points snap to the nearest sidewalk node and appear as lightweight sign markers for public places. Organic shops and restaurants now receive deterministic, type-specific storefront glazing, striped canopies and signage; restaurants also get a small menu board, while homes receive entrance lamps and planters. Pedestrians select a destination, follow shortest-path routes, pause briefly at the destination, then choose another activity. Route choice adds a light congestion penalty so a crowded segment can be avoided. Walkers following the same segment slow down when another pedestrian is too close. Crossing edges remain locked until their dedicated all-red vehicle interval, when both vehicle directions are stopped; horizontal and vertical crossing windows are separate and never overlap. A day/night switch changes ambient and directional lighting and enables emissive building windows and street-lamp bulbs; these are emissive visual effects rather than per-lamp dynamic point lights. Traffic lights cycle through red, yellow and green. Saved projects retain the selected environment mode. Vehicle and pedestrian movement can be paused from the editor or through MCP; saved projects retain routes, positions, speeds and animation phase. This is a low-cost kinematic simulation with a compact, signal-gated pedestrian route graph; it is not full vehicle physics or collision dynamics.
  
 The bridge binds to loopback only and accepts browser connections only from localhost or the Capacitor local origin. It does not expose a public network listener, execute shell commands, read arbitrary files, or accept arbitrary JavaScript. AI tools can only invoke the explicit scene actions listed above. Deleting affects only the selected scene object. MCP control currently requires the Studio and MCP server to run on the same device; hosted HTTPS control is not enabled by this local bridge.
+
+
+## Remote MCP connection (ChatGPT / HTTPS tunnel)
+
+The remote server uses MCP Streamable HTTP at `/mcp`. It is a separate process mode; do not run `npm run mcp` and `npm run mcp:remote` at the same time because both claim the local Studio bridge port.
+
+1. Install Node.js 20+ and project dependencies, then open the OMNI 3D Studio APK or local editor and keep it open.
+2. In Termux or the same machine, create a private token and export it (never paste it into ChatGPT messages or commit it):
+   ```bash
+   export OMNI_MCP_TOKEN="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+   export OMNI_MCP_HOST=127.0.0.1
+   export OMNI_MCP_PORT=8787
+   export OMNI_MCP_ALLOWED_HOSTS=localhost,127.0.0.1
+   npm run mcp:remote
+   ```
+3. Keep the process running. It listens at `http://127.0.0.1:8787/mcp`; the WebSocket bridge remains on loopback port 8765 and is never exposed publicly.
+4. In ChatGPT, use a supported workspace's custom MCP connection and select an available Secure MCP Tunnel for the local endpoint, or configure a public HTTPS reverse proxy that forwards to this endpoint. Enter the bearer token as the server's authentication credential. If the tunnel sends an `Origin` header, add its exact origin to `OMNI_MCP_ALLOWED_ORIGINS` before restarting.
+
+### Security requirements and deployment notes
+- Remote mode refuses to start without `OMNI_MCP_TOKEN` (minimum 32 bytes). Generate a new secret for each deployment and rotate it if it is exposed.
+- Host headers are checked against `OMNI_MCP_ALLOWED_HOSTS`; origins are rejected unless explicitly listed in `OMNI_MCP_ALLOWED_ORIGINS`. Requests without an Origin header are accepted for server-to-server MCP clients.
+- The HTTP server binds to `127.0.0.1` by default. For a managed HTTPS host, set `OMNI_MCP_HOST=0.0.0.0` only behind its TLS reverse proxy and explicitly set `OMNI_MCP_ALLOWED_HOSTS` to that service's hostname.
+- The endpoint exposes scene-editing tools, including object deletion and transforms. Give the connector only to trusted users and review ChatGPT's action confirmations.
+- `GET /health` is a minimal health check. All MCP tools and protocol requests require bearer authentication.
+- The current remote process and Studio must run on the same device or private host. The endpoint does not turn the Android app into a public cloud service by itself.

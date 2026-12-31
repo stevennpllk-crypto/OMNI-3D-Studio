@@ -10,6 +10,7 @@ A touch-first 3D creation studio designed for Android phones, starting with ligh
 - Import and export glTF Binary (.glb) scenes.
 - Installable web app (PWA).
 - GitHub Actions workflow to build a debug Android APK.
+- Local stdio and authenticated remote Streamable HTTP MCP transports for AI-assisted scene editing.
 
 ## Run locally
 ```bash
@@ -25,3 +26,8 @@ The first version uses conservative rendering settings. Sculpting, advanced mate
 
 ## License
 MIT
+
+## MCP connections
+
+- Local desktop clients: `npm run mcp` (stdio).
+- Remote clients: configure a 32+ byte `OMNI_MCP_TOKEN` and allowed hosts, then run `npm run mcp:remote`. See [MCP.md](MCP.md) for Secure MCP Tunnel and HTTPS setup. The Studio must remain open on the same device.

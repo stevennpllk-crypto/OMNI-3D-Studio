@@ -9,11 +9,12 @@
     "preview": "vite preview --host 0.0.0.0",
     "check:assets": "node scripts/check-assets.mjs",
     "mcp": "node mcp/server.js",
-    "check:mcp": "node --check mcp/server.js && node scripts/check-mcp.mjs && node scripts/check-mcp-runtime.mjs",
+    "check:mcp": "node --check mcp/server.js && node --check mcp/remote-server.js && node scripts/check-mcp.mjs && node scripts/check-mcp-runtime.mjs && node scripts/check-mcp-remote.mjs",
     "check:materials": "node scripts/check-materials.mjs",
     "check:city": "node scripts/check-city.mjs",
     "check:all": "npm run check:assets && npm run check:materials && npm run check:city && npm run check:traffic && npm run check:mcp && npm run build",
-    "check:traffic": "node scripts/check-traffic.mjs"
+    "check:traffic": "node scripts/check-traffic.mjs",
+    "mcp:remote": "node mcp/remote-server.js"
   },
   "dependencies": {
     "@capacitor/android": "6.2.0",
